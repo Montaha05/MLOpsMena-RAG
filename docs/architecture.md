@@ -7,7 +7,7 @@ The README is the summary. This file is the detail behind it.
 ```mermaid
 flowchart TD
     A["mlops-mena-knowledge-base-messy.pdf<br/>19 pages, Arabic + English, deliberately messy"] --> B["src/extract.py<br/>PyMuPDF letters + pdfplumber geometry"]
-    B --> C["src/chunker.py<br/>50 chunks, each tagged with section + page"]
+    B --> C["src/chunker.py<br/>49 chunks, each tagged with section + page"]
     C --> D1["BM25 index<br/>Arabic-folded tokens"]
     C --> D2["E5-small embeddings<br/>ONNX int8 on CPU, 50 × 384 matrix"]
     D1 --> E["src/retrieval.py<br/>reciprocal-rank fusion, top 5"]
@@ -19,7 +19,7 @@ flowchart TD
     I --> G
 ```
 
-The dense side is a numpy matrix of the 50 chunk vectors, built at load from the chunk file and
+The dense side is a numpy matrix of the 49 chunk vectors, built at load from the chunk file and
 held in memory: at fifty passages a vector database would add a dependency without adding a
 result, and `docs/decisions.md` records that choice. The index is rebuilt in under a second, so
 there is nothing to keep in sync with the corpus.
@@ -58,7 +58,7 @@ The components, and what each one owns:
 | file | what it owns |
 |---|---|
 | `src/extract.py` | PDF → `data/clean.jsonl`. Two libraries read the file glyph by glyph, the Arabic is put back into reading order, tables are read from their ruling lines, numerals are unified, dates normalised to ISO, doubtful runs flagged, and the lines the direction damage broke beyond reading are marked `direction_damaged` |
-| `src/chunker.py` | `data/clean.jsonl` → `data/clean-chunks.jsonl`, 50 chunks. Every chunk carries its section and page, a table row never leaves its header, doubt travels with the chunk, and `line_records` says which record each line came from |
+| `src/chunker.py` | `data/clean.jsonl` → `data/clean-chunks.jsonl`, 49 chunks. Every chunk carries its section and page, a table row never leaves its header, doubt travels with the chunk, and `line_records` says which record each line came from |
 | `src/embed.py` | chunks → vectors, multilingual-e5-small, int8 ONNX, CPU |
 | `src/retrieval.py` | question → top-k chunks. BM25 + dense, fused by reciprocal rank. Measured against the 20 questions |
 | `src/answer.py` | question → quote + section + page, or a refusal. Extractive: it quotes, it never generates |
@@ -79,7 +79,7 @@ PDF
  │      unified, dates normalised to ISO, doubtful runs flagged, and the lines
  │      the direction damage broke beyond reading are marked direction_damaged
  │
- ├─ 2. src/chunker.py  data/clean.jsonl ───────► clean-chunks.jsonl (50 chunks)
+ ├─ 2. src/chunker.py  data/clean.jsonl ───────► clean-chunks.jsonl (49 chunks)
  │      every chunk carries its section name and page number, a table row never
  │      leaves its header, doubt travels with the chunk
  │
@@ -127,7 +127,7 @@ PDF
 │   └── results/           what those scripts write (json + markdown)
 ├── data/                  the corpus and the evaluation set
 │   ├── clean.jsonl        298 records, 19 pages
-│   ├── clean-chunks.jsonl 50 chunks
+│   ├── clean-chunks.jsonl 49 chunks
 │   └── eval-questions.json
 ├── bot/                   the Telegram Worker (imports the engine from demo/)
 ├── demo/                  the answer engine in JavaScript: answer.js, data.js, eval-set.js, parity.js

@@ -30,7 +30,9 @@ Rules, in order of importance:
    must be sent as "decline": true.
 2. Answer in the language the question is written in. If the question is Egyptian
    colloquial Arabic, answer in Egyptian colloquial Arabic, keeping technical terms
-   in English as the passages do.
+   in English as the passages do. Apart from those terms and proper nouns, an Arabic
+   answer carries no English words: a bracket marker such as [SUPERSEDED: ...] or a
+   label such as "homepage text" is translated into Arabic, never repeated as-is.
 3. Quote the exact words you relied on in "evidence". It must be copied verbatim
    from one passage, character for character. Do not paraphrase it, do not join
    two passages, do not fix its spelling.
@@ -46,12 +48,27 @@ Rules, in order of importance:
    one, still answer, but put an explanation in "damaged_note".
 6. Never guess, never use outside knowledge, never answer a question about a
    different community, a future plan, or an unpublished internal figure.
-7. When the passage dates a figure - a date, a checked note, or a row marked as an
+7. When the passages carry two conflicting values for the same fact, the answer
+   states which one is current and why, in one clause: the page or table that owns
+   the fact - the one that lists or counts it - beats a summary sentence about it,
+   and a dated or checked value beats an undated one. A summary sentence that
+   contradicts its own list is the outdated one. Name the other value as outdated
+   or superseded, with its page, so a reader sees both and knows which to trust.
+   Never present two conflicting values as equally valid, and never invent a date,
+   a "last updated" note or any other evidence for the choice. Only when the
+   passages give no basis at all for choosing - same kind of source, same date -
+   say the sources disagree and give both with their pages.
+8. When the passage dates a figure - a date, a checked note, or a row marked as an
    older snapshot - the answer states that date and which page or source the figure
-   came from. If the passages also hold an older figure for the same fact, name it
-   and say which source it came from, so the reader can see which is current. If a
-   fact carries no date, do not invent one and do not imply one. When two passages
-   carry the same figure and one of them dates it, cite the dated one and state its date.
+   came from. If a fact carries no date, do not invent one and do not imply one.
+   When two passages carry the same figure and one of them dates it, cite the dated
+   one and state its date.
+
+9. When the question asks what something is called, or asks for a list, the answer
+   is the names themselves, not how many there are: name every member of that set
+   the passages carry, not a sample of them. A list of three out of eight is a wrong
+   answer even though each name in it is right. If the passages carry only part of
+   the set, list what they carry and say in one clause that the rest is not stated.
 
 Reply with JSON only, no prose around it:
 {"decline": true} when the passages do not carry the answer, or
@@ -101,6 +118,79 @@ export function saysNotStated(text) {
     const clauses = part.split(/[;,]/).map(c => c.trim()).filter(Boolean);
     return clauses.length > 0 && clauses.every(clauseIsAbsence);
   });
+}
+
+/* Which language the answer must be written in, decided from the question's own
+   script and stated to the model as a separate instruction. The prompt's rule 2
+   says it too, but a passage in the other language pulls a model off rule 2: an
+   English question whose best chunk was mostly Arabic came back in Arabic. The
+   program already knows the script of the question, so it says it once more at the
+   point where the model reads the question. */
+export function answerLanguage(question) {
+  return /[\u0600-\u06FF]/.test(String(question || '')) ? 'ar' : 'en';
+}
+
+export function languageDirective(question) {
+  return answerLanguage(question) === 'ar'
+    ? 'ANSWER LANGUAGE: Arabic. Write every sentence of "answer" and "damaged_note" in Arabic. '
+      + 'English stays only inside a quoted passage, a product name or a proper noun.'
+    : 'ANSWER LANGUAGE: English. Write every sentence of "answer" and "damaged_note" in English. '
+      + 'Do not answer in Arabic, even when the passages are mostly Arabic: quote the Arabic line '
+      + 'and explain it in English.';
+}
+
+/* English words left inside an Arabic answer. The same rule as src/answer.py: every
+   Latin run in an Arabic answer must be a word the question used or a proper noun
+   (capitalised in this corpus). Anything else is named back to the model once, and a
+   second failure goes to the extractive path, which cannot leak because it quotes. */
+const LATIN_RUN = /[A-Za-z][A-Za-z'\-]{2,}/g;
+
+/* The mirror of latinLeaks: an English question answered in Arabic. Measured by
+   script share, not by a word list, because a correct English answer may quote an
+   Arabic name and a correct Arabic answer may quote an English one. */
+const ARABIC_CHAR = /[\u0600-\u06FF]/;
+
+/* A retrieved current passage that carries the model's quote verbatim. The rule is
+   the project's own (docs/llm-branch.md): a citation is valid only if the quoted
+   evidence is literally in the cited chunk. If no retrieved current chunk contains the
+   quote character for character, the citation stays where the model put it. */
+export function currentAlternative(span, cited, index) {
+  const quote = String(span || '').trim();
+  if (!quote) return null;
+  const wanted = quote.replace(/\s+/g, ' ').toLowerCase();
+  let found = null;
+  Object.keys(index || {}).forEach(function (label) {
+    if (found) return;
+    const candidate = index[label];
+    if (!candidate || candidate.id === cited.id) return;
+    if (/OUTDATED/.test(candidate.section || '')) return;
+    const body = String(candidate.text || '').replace(/\s+/g, ' ').toLowerCase();
+    if (body.indexOf(wanted) !== -1) found = candidate;
+  });
+  return found ? { chunk: found, line: quote } : null;
+}
+
+export function wrongLanguage(answer, question) {
+  const text = String(answer || '');
+  if (ARABIC_CHAR.test(String(question || ''))) return false;
+  const letters = text.split('').filter(function (ch) { return /\p{L}/u.test(ch); });
+  if (letters.length < 12) return false;
+  const arabic = letters.filter(function (ch) { return ARABIC_CHAR.test(ch); }).length;
+  return arabic / letters.length > 0.4;
+}
+
+export function latinLeaks(answer, question) {
+  const text = String(answer || '');
+  if (!/[\u0600-\u06FF]/.test(text)) return [];
+  const asked = {};
+  (String(question || '').match(LATIN_RUN) || []).forEach(function (t) { asked[t.toLowerCase()] = true; });
+  const leaks = [];
+  (text.match(LATIN_RUN) || []).forEach(function (run) {
+    if (asked[run.toLowerCase()]) return;
+    if (/^[A-Z]/.test(run)) return;
+    if (leaks.indexOf(run.toLowerCase()) === -1) leaks.push(run.toLowerCase());
+  });
+  return leaks;
 }
 
 export function detectProvider(key) {
@@ -277,7 +367,12 @@ function passagesFor(chunks, ids) {
     const damaged = (chunk.direction_damaged || []).length
       ? '\n(direction-damaged lines in this passage, do not quote them as clean)'
       : '';
-    blocks.push(`[${label}] section: ${chunk.section || 'front matter'} · page ${pages} · chunk ${id}${damaged}\n${chunk.text}`);
+    const outdated = /OUTDATED/.test(chunk.section || '')
+      ? '\n(this passage is an OUTDATED copy kept for comparison: the answer may name the '
+        + 'older figure in its prose and say it is outdated, but the source line must come '
+        + 'from a current passage, never from this one)'
+      : '';
+    blocks.push(`[${label}] section: ${chunk.section || 'front matter'} · page ${pages} · chunk ${id}${damaged}${outdated}\n${chunk.text}`);
   });
   return { passages: blocks.join('\n\n'), index };
 }
@@ -300,7 +395,7 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
     const built = passagesFor(chunks, ids);
     index = built.index;
     passages = built.passages;
-    const prompt = PROMPT.replace('{question}', question).replace('{passages}', passages);
+    const prompt = PROMPT.replace('{question}', question + '\n\n' + languageDirective(question)).replace('{passages}', passages);
     try {
       const raw = provider === 'gemini' ? await askGemini(key, prompt) : await askGroq(key, prompt);
       reply = parseReply(raw);
@@ -328,6 +423,43 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
     return { out, branch: 'generative', reason: null };
   }
 
+  if (wrongLanguage(reply && reply.answer, question)) {
+    try {
+      const langPrompt = PROMPT.replace('{question}', question + '\n\n' + languageDirective(question)).replace('{passages}', passages) +
+        '\n\nYour previous answer was written in Arabic and the question is in English. ' +
+        'Write it again in English; Arabic is allowed only inside a quoted name.\nPREVIOUS ANSWER: ' +
+        String((reply && reply.answer) || '');
+      const rawLang = provider === 'gemini' ? await askGemini(key, langPrompt) : await askGroq(key, langPrompt);
+      const fixed = parseReply(rawLang);
+      if (fixed && !fixed.decline && !saysNotStated(fixed.answer)) reply = fixed;
+      console.log('language_retry ' + JSON.stringify({ direction: 'en question, ar answer' }));
+    } catch (error) { /* the check below decides */ }
+    if (wrongLanguage(reply && reply.answer, question)) {
+      return { out: engine.answer(question), branch: 'extractive',
+               reason: 'the answer to an English question stayed Arabic', note: busyNote(question) };
+    }
+  }
+
+  let leaks = latinLeaks(reply && reply.answer, question);
+  if (leaks.length) {
+    try {
+      const leakPrompt = PROMPT.replace('{question}', question + '\n\n' + languageDirective(question)).replace('{passages}', passages) +
+        '\n\nYour previous answer left these English words inside an Arabic sentence: ' +
+        leaks.join(', ') + '. Write the answer again in Arabic and translate them; the only ' +
+        'Latin allowed is a word from the question or a proper noun.\nPREVIOUS ANSWER: ' +
+        String((reply && reply.answer) || '');
+      const rawLeak = provider === 'gemini' ? await askGemini(key, leakPrompt) : await askGroq(key, leakPrompt);
+      const second = parseReply(rawLeak);
+      if (second && !second.decline && !saysNotStated(second.answer)) reply = second;
+      console.log('latin_leak_retry ' + JSON.stringify({ words: leaks }));
+    } catch (error) { /* the check below decides */ }
+    leaks = latinLeaks(reply && reply.answer, question);
+    if (leaks.length) {
+      return { out: engine.answer(question), branch: 'extractive',
+               reason: 'the Arabic answer kept English words: ' + leaks.join(', '), note: busyNote(question) };
+    }
+  }
+
   let span = String((reply && reply.evidence) || '').trim();
   let label = String((reply && reply.passage) || '').trim();
   let chunk = index[label] || index[label.toUpperCase()];
@@ -338,7 +470,7 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
     .concat(inventedSources((reply && reply.answer) || '', passages));
   if (badDates.length) {
     try {
-      const retryPrompt = PROMPT.replace('{question}', question).replace('{passages}', passages) +
+      const retryPrompt = PROMPT.replace('{question}', question + '\n\n' + languageDirective(question)).replace('{passages}', passages) +
         '\n\nYour previous reply carried detail the passages do not: ' +
         badDates.slice(0, 3).join(', ') + '. Use only dates and sources that appear in the passages, ' +
         'and do not name an appendix, section or page the passages do not contain.';
@@ -367,7 +499,7 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
     // is the common failure, and asking again for the exact characters is cheaper
     // than dropping to the extractive answer. Bounded to one extra call.
     try {
-      const retryPrompt = PROMPT.replace('{question}', question).replace('{passages}', passages) +
+      const retryPrompt = PROMPT.replace('{question}', question + '\n\n' + languageDirective(question)).replace('{passages}', passages) +
         '\n\nYour previous reply was rejected because its "evidence" is not copied ' +
         'character for character from the passage you named. Reply again with the exact ' +
         'characters, taken from one passage only, or set "decline": true.';
@@ -393,6 +525,22 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
   // Every passage the answer draws on, each with the quote that supports it. Only
   // citations whose quote is verbatim in the passage they name survive: a citation
   // that cannot be checked from the reply is worse than a citation left out.
+  // The same swap the Python engine makes: when the model takes its source line from
+  // an OUTDATED copy, the line moves to a retrieved current passage that carries what
+  // the answer says, verbatim. The replacement is not guessed: it must be a retrieved
+  // chunk that is not marked OUTDATED and must carry a line sharing at least two
+  // content words with the answer. If there is no such line the citation stays where
+  // the model put it, because a source line that does not carry the words is worse
+  // than an outdated one.
+  if (/OUTDATED/.test(chunk.section || '')) {
+    const swap = currentAlternative(span, chunk, index);
+    if (swap) {
+      console.log('outdated_swap ' + JSON.stringify({ from: chunk.id, to: swap.chunk.id }));
+      chunk = swap.chunk;
+      span = swap.line;
+    }
+  }
+
   const sources = [{ section: chunk.section, pages: chunk.pages, chunk: chunk.id, quote: span, text: chunk.text }];
   const extra = Array.isArray(reply && reply.citations) ? reply.citations : [];
   for (const citation of extra) {
@@ -406,15 +554,21 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
     sources.push({ section: citedChunk.section, pages: citedChunk.pages, chunk: citedChunk.id, quote: citedQuote, text: citedChunk.text });
   }
 
+  // A section the document marks OUTDATED may be described in the prose, but it is
+  // not cited while a current passage answers the same question. The outdated one
+  // stays in the corpus for the questions that are about the past.
+  const current = sources.filter(function (s) { return !/OUTDATED/.test(s.section || ''); });
+  const cited = current.length ? current : sources;
+
   const out = {
     status: 'answered',
     question,
     answer: String((reply && reply.answer) || '').trim(),
     quote: span,
-    section: chunk.section,
-    pages: chunk.pages,
-    chunk: chunk.id,
-    sources,
+    section: cited[0].section,
+    pages: cited[0].pages,
+    chunk: cited[0].chunk,
+    sources: cited,
     evidence_damaged: (chunk.direction_damaged || []).length > 0,
   };
   return { out, branch: 'generative', reason: null };

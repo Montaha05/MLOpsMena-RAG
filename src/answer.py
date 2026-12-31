@@ -221,6 +221,10 @@ class Extractive:
                 cov = sum(self.idf_of(t) for t in (covered & in_vocab)) / total
                 anchor_hits = sum(1 for t in anchors if t in wt)
                 score = cov + 0.15 * anchor_hits + 0.4 / rank - 0.02 * text.count('\n')
+                # Same rule as the engine: a window in an OUTDATED section ranks below
+                # a current section that covers the question.
+                if 'OUTDATED' in (chunk.get('section') or ''):
+                    score *= 0.7
                 if hint and not hint[1].search(text):
                     continue
                 damaged = sorted(damaged_records & set(w['records']))
@@ -430,7 +434,9 @@ Rules, in order of importance:
    must be sent as "decline": true.
 2. Answer in the language the question is written in. If the question is Egyptian
    colloquial Arabic, answer in Egyptian colloquial Arabic, keeping technical terms
-   in English as the passages do.
+   in English as the passages do. Apart from those terms and proper nouns, an Arabic
+   answer carries no English words: a bracket marker such as [SUPERSEDED: ...] or a
+   label such as "homepage text" is translated into Arabic, never repeated as-is.
 3. Quote the exact words you relied on in "evidence". It must be copied verbatim
    from one passage, character for character. Do not paraphrase it, do not join
    two passages, do not fix its spelling.
@@ -442,11 +448,27 @@ Rules, in order of importance:
    one, still answer, but put an explanation in "damaged_note".
 6. Never guess, never use outside knowledge, never answer a question about a
    different community, a future plan, or an unpublished internal figure.
-7. When the passage dates a figure - a date, a checked note, or a row marked as an
+7. When the passages carry two conflicting values for the same fact, the answer
+   states which one is current and why, in one clause: the page or table that owns
+   the fact - the one that lists or counts it - beats a summary sentence about it,
+   and a dated or checked value beats an undated one. A summary sentence that
+   contradicts its own list is the outdated one. Name the other value as outdated
+   or superseded, with its page, so a reader sees both and knows which to trust.
+   Never present two conflicting values as equally valid, and never invent a date,
+   a "last updated" note or any other evidence for the choice. Only when the
+   passages give no basis at all for choosing - same kind of source, same date -
+   say the sources disagree and give both with their pages.
+8. When the passage dates a figure - a date, a checked note, or a row marked as an
    older snapshot - the answer states that date and which page or source the figure
-   came from. If the passages also hold an older figure for the same fact, name it
-   and say which source it came from, so the reader can see which is current. If a
-   fact carries no date, do not invent one and do not imply one.
+   came from. If a fact carries no date, do not invent one and do not imply one.
+   When two passages carry the same figure and one of them dates it, cite the dated
+   one and state its date.
+
+9. When the question asks what something is called, or asks for a list, the answer
+   is the names themselves, not how many there are: name every member of that set
+   the passages carry, not a sample of them. A list of three out of eight is a wrong
+   answer even though each name in it is right. If the passages carry only part of
+   the set, list what they carry and say in one clause that the rest is not stated.
 
 Reply with JSON only, no prose around it:
 {"decline": true} when the passages do not carry the answer, or
@@ -470,6 +492,83 @@ def _damaged_line_indexes(chunk):
     return {i for i, rid in enumerate(line_records) if rid in damaged_records}
 
 
+LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z'\-]{2,}")
+
+
+ARABIC_CHAR = re.compile(r"[\u0600-\u06FF]")
+
+
+def wrong_language(answer, question):
+    """An English question answered in Arabic.
+
+    The mirror of latin_leaks: the same failure in the other direction, and the one
+    that put an Arabic sentence under an English question. It is measured by script
+    share rather than by a word list, because a correct English answer may quote an
+    Arabic name and a correct Arabic answer may quote an English one; what is wrong is
+    an answer whose letters are mostly the other script.
+    """
+    text = answer or ''
+    if ARABIC_CHAR.search(question or ''):
+        return False
+    letters = [ch for ch in text if ch.isalpha()]
+    if len(letters) < 12:
+        return False
+    arabic = sum(1 for ch in letters if ARABIC_CHAR.match(ch))
+    return arabic / len(letters) > 0.4
+
+def latin_leaks(answer, question):
+    """English words left inside an Arabic answer.
+
+    The rule is the language rule, and a model that follows it most of the time still
+    drops a quoted label from the passage into an Arabic sentence ("homepage text").
+    The program can see that, so it checks: every Latin run in an Arabic answer must
+    be a term the question itself used, or a proper noun, which in this corpus is
+    capitalised. Anything else is a leak and is named back to the model.
+    """
+    text = answer or ''
+    if not re.search(r'[\u0600-\u06FF]', text):
+        return []
+    asked = set(t.lower() for t in LATIN_RUN.findall(question or ''))
+    leaks = []
+    for run in LATIN_RUN.findall(text):
+        if run.lower() in asked:
+            continue
+        if run[:1].isupper():
+            continue
+        if run.lower() not in leaks:
+            leaks.append(run.lower())
+    return leaks
+
+
+def _terms_of(text):
+    """Lower-case word tokens of a sentence, for comparing an answer with a line."""
+    return {t for t in re.findall(r'[0-9a-z\u0600-\u06FF]+', (text or '').lower())
+            if len(t) > 2 and t not in STOP}
+
+
+def _current_alternative(span, cited, chunk_ids, by_id, question=''):
+    """A retrieved current passage that carries the model's quote verbatim.
+
+    The rule is the project's own: a citation is valid only if the quoted evidence is
+    literally in the cited chunk (docs/llm-branch.md). So the swap does not look for
+    words the answer shares with a page; it looks for the quote itself. If no retrieved
+    current chunk contains the quote character for character, the citation stays where
+    the model put it, even when that is an outdated copy: a source line that does not
+    carry the evidence is worse than an outdated one.
+    """
+    if not span:
+        return None
+    for cid in chunk_ids:
+        if cid == cited['id']:
+            continue
+        candidate = by_id[cid]
+        if 'OUTDATED' in (candidate.get('section') or ''):
+            continue
+        if _verbatim(span, candidate):
+            return candidate, span
+    return None
+
+
 def _passages(by_id, chunk_ids):
     """The retrieved chunks as the model sees them, with their damage marks."""
     blocks, index = [], {}
@@ -482,6 +581,10 @@ def _passages(by_id, chunk_ids):
                 f'chunk {cid}')
         damaged = _damaged_line_indexes(chunk)
         note = ''
+        if 'OUTDATED' in (chunk.get('section') or ''):
+            note = ('\n(this passage is an OUTDATED copy kept for comparison: the answer '
+                    'may name the older figure in its prose and say it is outdated, but the '
+                    'source line must come from a current passage, never from this one)')
         if damaged:
             note = ('\n(direction-damaged lines in this passage, do not quote them as '
                     'clean: ' + ', '.join(f'line {i + 1}' for i in sorted(damaged)) + ')')
@@ -518,12 +621,19 @@ class Generative:
         self.key_file = key_file
 
     def _prompt(self, question, passages):
+        question = question + '\n\n' + language_directive(question)
         return PROMPT_HEAD.replace('{question}', question).replace('{passages}', passages)
 
     def answer(self, question, top_k=5, min_coverage=0.5, anchor_need=1):
         import llm
 
-        hits = self.extractive.r.ranked_ids(question, self.method)[:top_k]
+        ranking = self.extractive.r.ranked_ids(question, self.method)
+        hits = ranking[:top_k]
+        # An OUTDATED chunk stays in the set: the model may describe the older figure
+        # in its prose, and the citation is moved to a current passage below when the
+        # model takes its source line from the outdated copy. Pulling extra chunks in
+        # here was tried and removed: it added whatever ranked highest rather than the
+        # twin of the outdated chunk, and it pushed the passage the answer needed out.
         passages, index = _passages(self.extractive.by_id, hits)
         fallback = None
         try:
@@ -554,6 +664,50 @@ class Generative:
                           'declined_from': 'not-stated answer'}
             return out
 
+        # An Arabic answer that leaves English words in it is a language failure the
+        # program can see, so it is sent back once with the words named. If the retry
+        # leaks too, the extractive path answers instead: it quotes the Arabic line
+        # and cannot leak at all.
+        if wrong_language((reply.get('answer') or ''), question):
+            retry = self._prompt(question, passages) + (
+                '\n\nYour previous answer was written in Arabic and the question is in '
+                'English. Write it again in English; Arabic is allowed only inside a quoted '
+                'name.\nPREVIOUS ANSWER: ' + (reply.get('answer') or ''))
+            try:
+                provider, raw = llm.ask(retry, self.key_file)
+                reply = llm.parse_reply(raw)
+                print(json.dumps({'language_retry': {'direction': 'en question, ar answer'}},
+                                 ensure_ascii=False))
+            except llm.LLMUnavailable:
+                pass
+            if wrong_language((reply.get('answer') or ''), question):
+                out = self.extractive.answer(question, min_coverage, anchor_need, top_k)
+                out['llm'] = {'status': 'rejected',
+                              'reason': 'the answer to an English question stayed Arabic',
+                              'fell_back_to': 'extractive'}
+                return out
+
+        leaks = latin_leaks((reply.get('answer') or ''), question)
+        if leaks:
+            retry = self._prompt(question, passages) + (
+                '\n\nYour previous answer left these English words inside an Arabic '
+                'sentence: ' + ', '.join(leaks) + '. Write the answer again in Arabic and '
+                'translate them; the only Latin allowed is a word from the question or a '
+                'proper noun.\nPREVIOUS ANSWER: ' + (reply.get('answer') or ''))
+            try:
+                provider, raw = llm.ask(retry, self.key_file)
+                reply = llm.parse_reply(raw)
+                print(json.dumps({'latin_leak_retry': {'words': leaks}}, ensure_ascii=False))
+            except llm.LLMUnavailable:
+                pass
+            leaks = latin_leaks((reply.get('answer') or ''), question)
+            if leaks:
+                out = self.extractive.answer(question, min_coverage, anchor_need, top_k)
+                out['llm'] = {'status': 'rejected',
+                              'reason': 'the Arabic answer kept English words: ' + ', '.join(leaks),
+                              'fell_back_to': 'extractive'}
+                return out
+
         span = (reply.get('evidence') or '').strip()
         label = (reply.get('passage') or '').strip()
         chunk = index.get(label) or index.get(label.upper())
@@ -566,6 +720,16 @@ class Generative:
             out['llm'] = {'status': 'rejected', 'reason': fallback,
                           'fell_back_to': 'extractive'}
             return out
+
+        if 'OUTDATED' in (chunk.get('section') or ''):
+            swap = _current_alternative(span, chunk,
+                                        [c['id'] for c in index.values()],
+                                        self.extractive.by_id, question)
+            if swap is not None:
+                print(json.dumps({'outdated_swap': {'from': chunk['id'],
+                                                    'to': swap[0]['id']}},
+                                 ensure_ascii=False))
+                chunk, span = swap
 
         damaged = _span_damaged(chunk, span)
         out = {
@@ -588,6 +752,28 @@ class Generative:
         elif note:
             out['damaged_note'] = note
         return out
+
+
+def answer_language(question):
+    """The script of the question decides the language of the answer.
+
+    Rule 2 of the prompt states it, and a passage in the other language still pulls
+    the model off it: an English question whose best chunk was mostly Arabic came
+    back in Arabic. The program knows the script, so it says it again next to the
+    question.
+    """
+    return 'ar' if re.search(r'[\u0600-\u06FF]', question or '') else 'en'
+
+
+def language_directive(question):
+    if answer_language(question) == 'ar':
+        return ('ANSWER LANGUAGE: Arabic. Write every sentence of "answer" and '
+                '"damaged_note" in Arabic. English stays only inside a quoted '
+                'passage, a product name or a proper noun.')
+    return ('ANSWER LANGUAGE: English. Write every sentence of "answer" and '
+            '"damaged_note" in English. Do not answer in Arabic, even when the '
+            'passages are mostly Arabic: quote the Arabic line and explain it in '
+            'English.')
 
 
 def main_llm(args):

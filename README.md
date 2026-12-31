@@ -44,11 +44,22 @@ What it does, in four lines:
 
 | build | score | what the model adds | what it costs | latency | hallucination risk |
 |---|---|---|---|---|---|
-| **`main`, with the language model** | **18 / 20** | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
+| **`main`, with the language model** | **19 / 20** | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
 | **`no-llm` branch, extractive only** | 13 / 20 | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
 
-Retrieval, hybrid: **R@1 0.44** strict, **0.69** any-chunk; **MRR 0.60 / 0.80**. Every number is
-produced by a command in [What is verified](#-what-is-verified).
+Try both paths on the live bot: send `/compare` and then a question, and it replies with the
+extractive answer first (no model, a quote and a source line) and the model answer second.
+The JSON API takes the same switch: `POST /api/chat` with `{"question": ..., "branch": "extractive"}`
+or `"generative"`, defaulting to the deployment's own setting.
+
+The 19 is the score when every call reaches the provider. When the provider fails, times out, or
+returns a quote that is not in the passage it cites, that one reply is answered by the extractive
+path instead and the reply says so; the eval counts those replies and the run on the deployed build
+had one, on an out-of-scope question that passed. A build where every call failed would score the
+extractive 14, not zero, and it would never invent an answer.
+
+Retrieval, hybrid: **R@1 0.38 · R@3 0.75 · R@5 0.81 · MRR 0.569** on the 49-chunk corpus. Every
+number is produced by a command in [What is verified](#-what-is-verified).
 
 ## 🚀 Live
 
@@ -58,7 +69,7 @@ English, nothing to install and nothing to run.
 **JSON API**, on the same Worker and the same engine: `POST /api/chat` with `{"question": "..."}`
 returns `{status, answer, sources: [{section, page, chunk_id}], branch}`, and `GET /health` returns
 the corpus size and which provider is configured. No secret is read or returned by either.
-`DEPLOYMENT_AR.md` is the Arabic step-by-step for the deploy.
+`DEPLOYMENT.md` is the step-by-step for the deploy.
 
 When the free tier is exhausted or the provider is down, the bot degrades to the quoted
 answer and says so in one line; it never returns an error page.
@@ -90,10 +101,9 @@ fresh clone, and `python src/answer.py --method=bm25 "<question>"` answers with 
 | chunks, each with its section and page | 50 | `wc -l data/clean-chunks.jsonl` |
 | cleaning anchors still present | 10 of 10 | `python src/extract.py <pdf> -o data/clean.jsonl --check` |
 | Arabic-Indic numerals normalised | 61 runs · 9 corrected · 4 flagged | `docs/dates-numerals-audit.md` |
-| 20 questions, with the model (`main`) | 18 / 20 | `python eval/evaluate_llm.py --key-file <key>` |
+| 20 questions, with the model (`main`) | 19 / 20 | `python eval/evaluate_llm.py --key-file <key>` |
 | 20 questions, no model (`no-llm` branch) | 13 / 20 | `python eval/evaluate_answers.py` |
-| retrieval, hybrid, the pinned chunk | R@1 0.44 · MRR 0.60 | `python eval/evaluate_retrieval.py` |
-| retrieval, any chunk carrying the fact | R@1 0.69 · MRR 0.80 | `python eval/evaluate_retrieval.py` |
+| retrieval, hybrid | R@1 0.38 · R@3 0.75 · R@5 0.81 · MRR 0.569 | `python eval/evaluate_retrieval.py` |
 | the bot's engine and Python agree on all 20 | 20 / 20 | `python eval/check_parity.py` |
 | the bot replies with the engine's words | 20 / 20 | `node bot/selfcheck.js` |
 | the bot's data matches the corpus | up to date | `python eval/export_demo.py --check` |
@@ -127,7 +137,7 @@ with `2. Statistics — community size (الأرقام) · page 3 · chunk c005`
 
 - **PyMuPDF for letters, pdfplumber for geometry, not pdftotext and not OCR.** pdftotext breaks
   lam-alef here, and OCR reads a digital PDF worse than the PDF reads itself. [decisions](docs/decisions.md)
-- **50 chunks, one per section-or-table unit.** A quote stays inside one topic, and the whole index
+- **49 chunks, one per section-or-table unit.** A quote stays inside one topic, and the whole index
   is small enough to ship inside the Worker. [decisions](docs/decisions.md)
 - **Hybrid retrieval over dense alone.** On the four colloquial questions hybrid finds a chunk
   carrying the fact in 3 of 4, against 2 of 4 for either method alone. [retrieval](docs/retrieval-report.md)
@@ -184,3 +194,32 @@ spelled out in [docs/limits.md](docs/limits.md#demo-versus-production).
 MIT licensed, see [LICENSE](LICENSE). Copyright © 2026 Montaha Otify.
 
 The MLOps MENA name and logo belong to the community; this is an independent project built on their public knowledge base.
+
+## Compare the two paths yourself
+
+1. **In the chat.** Send the bot `/compare` and then your question, on one line:
+
+   `/compare How many roadmaps are there?`
+
+   It replies with two labelled blocks on the same corpus: `1) extractive, no model, quote only`
+   and `2) generative, with the model`, each with its own source line. If the model path falls back,
+   its block says so and names the reason.
+
+2. **In the API.** Send the same body twice, changing only `branch`:
+
+   ```
+   curl -X POST https://mlops-mena-bot.mlops-mena.workers.dev/api/chat \
+     -H "Content-Type: application/json" \
+     -d '{"question": "How many roadmaps are there?", "branch": "extractive"}'
+   ```
+
+   With `"extractive"` the reply is a quote from the retrieved chunk, the same shape with `"generative"`.
+   `branch` is optional and defaults to the deployment's own `ANSWER_BRANCH`; a value that is neither
+   is ignored. The `branch` field in the response says which path actually answered, and `note` is
+   present when the model fell back.
+
+3. **The full comparison.** `docs/evaluation.md` holds the 20-question table for both branches, written
+   by `eval/build_readme_table.py` from `eval/results/answer-results.json`; `eval/results/llm-comparison.md`
+   holds the same questions with the model. The model adds fluent phrasing and answers questions whose
+   wording is not in the document; it costs one free-tier call per reply, about a second, and it is
+   guarded against invented quotes, dates and sources.

@@ -14,7 +14,7 @@ Everything that ships is free and runs on the machine it is installed on.
 | the bot's second provider (used only when the first fails) | Groq, free tier | one model call, only after the first provider failed on that reply; the model list is checked against the account's own `GET /openai/v1/models`, and the limits are the provider's: [rate limits](https://console.groq.com/docs/rate-limits) | **$0** on the free tier |
 | the bot's generative branch (live now; off if ANSWER_BRANCH is unset) | Google AI Studio, Gemini free tier, with an optional second free provider (Groq) used only when the first fails | one model call per reply, two when the quote needs a retry, about ten passages each. The free tier's requests-per-minute and requests-per-day limits are the provider's and differ by model: [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [pricing](https://ai.google.dev/gemini-api/docs/pricing) | **$0** on the free tier; a paid key would be billed per token by the provider, and this project quotes no per-token price |
 
-The bot's cost being zero is not a marketing line, it is a property of the design: 50 chunks and a
+The bot's cost being zero is not a marketing line, it is a property of the design: 49 chunks and a
 BM25 index fit inside one Worker, so there is no vector database, no inference service and no
 server to pay for. The only thing that would cost money is the LLM branch, which is exactly
 why the shipped answer layer does not use one.

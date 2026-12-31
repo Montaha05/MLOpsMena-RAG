@@ -250,7 +250,10 @@ const START_TEXT = (
   '• What is the Book Club reading?\n' +
   '• كام عدد الـ roadmaps؟\n' +
   '\n' +
-  'Ask in Arabic, English, or Egyptian colloquial.\n'
+  'Ask in Arabic, English, or Egyptian colloquial.\n' +
+  '\n' +
+  '/compare ثم سؤالك يقارن المسارين: الاقتباس أولاً ثم إجابة الموديل.\n' +
+  '/compare then your question shows both paths: the quote first, the model answer second.\n'
 ).replace(/&/g, '&amp;');
 
 
@@ -288,8 +291,11 @@ function apiPayload(out, branchName, note) {
   return payload;
 }
 
-async function apiAnswer(question, env) {
-  if (branch(env) === 'generative') {
+async function apiAnswer(question, env, wanted) {
+  // An explicit branch in the request wins over the deployment's own setting, so an API
+  // user can compare the two paths without a redeploy.
+  const chosen = (wanted === 'extractive' || wanted === 'generative') ? wanted : branch(env);
+  if (chosen === 'generative') {
     try {
       const done = await answerGenerative(question, getEngine(), getChunks(), env, 20000);
       // done.branch is what actually answered, which is 'extractive' when the model fell over.
@@ -363,7 +369,7 @@ export default {
       const question = typeof body.question === 'string' ? body.question.trim() : '';
       if (!question) return json({ error: 'question is required' }, 400);
       if (question.length > 500) return json({ error: 'question is too long (max 500 characters)' }, 413);
-      return json(await apiAnswer(question, env));
+      return json(await apiAnswer(question, env, body.branch));
     }
     if (request.method === 'GET' && url.pathname === '/') {
       return new Response('MLOps MENA bot: webhook at POST /telegram, JSON at POST /api/chat, health at GET /health\n', { status: 200 });
@@ -391,10 +397,68 @@ export default {
       return new Response('ignored', { status: 200 });
     }
 
+
+/* /compare <question>: the same question through both paths on the same corpus, side by
+   side. The extractive block comes first because it is the floor: no model, no key, a
+   quote and a source line. The generative block says what actually answered, including
+   when the model fell back, so a reader can see the difference instead of being told
+   about it. Each block is trimmed to fit Telegram's 3800-character cut; a block that
+   would not fit says so rather than ending mid-sentence. */
+const COMPARE_BUDGET = 1700;
+
+function trimBlock(text, budget) {
+  const body = String(text || '').trim();
+  if (body.length <= budget) return body;
+  const cut = body.slice(0, budget);
+  const stop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('\n'));
+  return (stop > 200 ? cut.slice(0, stop + 1) : cut) +
+    '\n[... trimmed here so the reply fits in one message]';
+}
+
+async function compareReply(question, env) {
+  let extractive;
+  try {
+    extractive = renderAnswer(getEngine().answer(question, 0.5, 1));
+  } catch (error) {
+    extractive = 'the extractive path failed on this question';
+  }
+  let generative;
+  if (!(env && env.LLM_API_KEY)) {
+    generative = 'no model key is configured on this deployment, so this block is empty';
+  } else {
+    try {
+      const done = await answerGenerative(question, getEngine(), getChunks(), env, 20000);
+      generative = renderBranch(done);
+      if (done.branch === 'extractive') {
+        generative = 'the model did not answer this one (' + (done.reason || 'no reason given') +
+          '), so the extractive path answered instead:\n\n' + generative;
+      }
+    } catch (error) {
+      generative = 'the model path failed on this question: ' +
+        String(error && error.message ? error.message : error).slice(0, 120);
+    }
+  }
+  return 'same question, both paths, same corpus\n\n' +
+    '1) extractive, no model, quote only\n' + trimBlock(extractive, COMPARE_BUDGET) + '\n\n' +
+    '2) generative, with the model\n' + trimBlock(generative, COMPARE_BUDGET);
+}
     console.log(`update ${update.update_id} chat ${chatId} chars ${text.length}`);
 
     let reply;
-    if (text.startsWith('/start') || text.startsWith('/help')) {
+    if (text.startsWith('/compare')) {
+      const asked = text.replace(/^\/compare(@\S+)?/, '').trim();
+      if (!asked) {
+        reply = 'Send /compare and then your question: /compare How many roadmaps are there?';
+      } else {
+        try {
+          reply = await compareReply(asked, env);
+        } catch (error) {
+          // A broken comparison must never break the bot: answer the question normally.
+          console.log('compare failed: ' + String(error && error.message).slice(0, 120));
+          reply = answerText(asked);
+        }
+      }
+    } else if (text.startsWith('/start') || text.startsWith('/help')) {
       // The welcome text the user asked for, verbatim. Only '&' needs escaping in HTML mode,
       // so the line breaks and emoji reach Telegram exactly as written.
       reply = START_TEXT;

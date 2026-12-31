@@ -56,7 +56,7 @@ agree.
 
 Two checks behind the table, both reproducible:
 
-- the pinned-chunk ranks are `Retriever.ranked_ids(question, 'hybrid')` over all 50 chunks;
+- the pinned-chunk ranks are `Retriever.ranked_ids(question, 'hybrid')` over all 49 chunks;
 - "a window containing every answer key" is `answer.windows(chunk)` filtered by
   `norm(key) in norm(window)` for every key in `answer_keys.py`. That is the same
   normalisation the grader uses, so the test and the score agree on what counts.
@@ -76,7 +76,7 @@ Three distinct causes, in order of how many questions they cost:
 
 1. **The anchors are the wrong words (q10, and q05 until #21).** `best()` takes the two
    highest-IDF in-vocabulary terms of the question as its anchors. On q10 those terms are
-   `them` and `actually`: rare in a 50-chunk corpus because they appear once, useless as
+   `them` and `actually`: rare in a 49-chunk corpus because they appear once, useless as
    evidence of an answer. The gate then requires one of them in the window, the answering
    sentence cannot contain them, and the system declines an answer it had retrieved at rank
    1. The fix is to choose anchors from the question's content words only - no pronouns, no

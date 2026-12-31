@@ -12,12 +12,27 @@ The README is the summary. This file is the detail behind it.
   is repaired, and twenty milder breaks are audited but unmarked.
 - Four numerals stay exactly as the PDF draws them, flagged, because the document itself
   does not prove what was meant.
-- The retrieval figures are lower than the ones in `docs/retrieval-report.md` (0.69 / 0.80).
-  That report was written when `eval_spec.py` carried an `also_ok` list of duplicate chunks
-  that state the same fact; the list is no longer there, so the "any chunk that carries the
-  fact" column in `eval/evaluate_retrieval.py` currently repeats the strict column, and the
-  reproducible figures are the strict ones: hybrid recall@1 0.44, MRR 0.60. Restoring the
-  `also_ok` entries is a data job in `eval/eval_spec.py`, not a code change.
+- The retrieval numbers are not the ones the first report published. On the shipped
+  49-chunk corpus, hybrid scores R@1 0.38, R@3 0.75, R@5 0.81, MRR 0.569, against the
+  0.44 / 0.69 / 0.81 / 0.596 of the 50-chunk corpus. The difference is the cleaning change
+  (five boilerplate records dropped, chunk ids re-cut), not a change to the retriever, and
+  `docs/retrieval-report.md` carries both tables with which corpus each came from.
+- The "any chunk carrying the fact" column is not available on this build: it depended on
+  an `also_ok` list of duplicate chunks that was removed from `eval/eval_spec.py`, so the
+  script's second table now repeats the first. The published figure is the strict one.
+- A list question can draw on more than one passage, and the reply cites the passage the
+  quoted evidence came from, not every passage the answer used. The roadmap-names question
+  is the example: the full list of eight names lives in section 7, page 12, while the
+  cited line is page 16 (three of the names) or, when the model quotes the older snapshot,
+  the appendix. One citation per reply is the format; covering a synthesis would mean
+  multi-citation, which is a change to the reply and to the evaluation, not a patch.
+- The OUTDATED appendix is still in the index and can still be the cited page when the
+  model quotes the older snapshot instead of a current row. Removing it from the passage
+  set was tried on 31 Dec 2026 and reverted the same hour: with the appendix gone, the
+  roadmap-names question answered with one name instead of eight, because the chunk that
+  carries the full list ranks eighth for that phrasing. An answer that names all eight and
+  cites an outdated page was judged better than an answer that names one and cites a
+  current one, and the reader can see the OUTDATED label on the cited section.
 - The colloquial comparison rests on five questions. One question moves it 20 points.
 - Two duration questions ("how long does this roadmap take") still miss: the FAQ chunk
   outranks the roadmap row on vocabulary.
