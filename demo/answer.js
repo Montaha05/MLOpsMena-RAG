@@ -187,7 +187,10 @@
   };
 
   var NOT_PUBLISHED = /(TODO|not published|not announced|no bio|غير مذكورة|غير معلن|مش منشور|not on site|prices?: none published|not published publicly)/i;
-  var NUMBER_IN_QUESTION = /[\d\u0660-\u0669]/;
+  // A count question wants a number even when it carries no digit: "how many", "how much",
+  // and their Arabic forms. Without this, a question like كام عدد الـ roadmaps؟ was satisfied
+  // by any window that mentioned roadmaps, and the extractive path quoted a course page.
+  var NUMBER_IN_QUESTION = /[\d\u0660-\u0669]|how many|how much|كام|كم|عدد|بكام|قد إيه|قد ايه/i;
   var NUMBER_IN_WINDOW = /[\d\u0660-\u0669]/;
   var DATE_ASK = /(متى|امتى|إمتى|when|deadline|date|ميعاد|وقت)/i;
   var DATE_HAS = /(\d{4}|\d{1,2}\s*[/.-]\s*\d{1,2}|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)/i;

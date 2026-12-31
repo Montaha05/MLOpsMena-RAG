@@ -7,21 +7,21 @@ The README is the summary. This file is the detail behind it.
 `python eval/evaluate_answers.py` writes `eval/results/answer-results.json` and
 `docs/answer-results.md`; the table below is generated from that same file by
 `python eval/build_readme_table.py`, so it cannot
-drift from the score. 9 of 16 in scope, 4 of 4 out of scope, 13 of 20 overall.
+drift from the score. 11 of 16 in scope, 4 of 4 out of scope, 15 of 20 overall.
 
 <!-- BEGIN EVAL TABLE -->
-pass 13/20 · in scope 9/16 · out of scope 4/4 · leave-one-out 12/20
+pass 15/20 · in scope 11/16 · out of scope 4/4 · leave-one-out 14/20
 
 | q | scope | lang | question | expected answer | bot answer | verdict |
 |---|---|---|---|---|---|---|
-| q01 | in | en | How many LinkedIn followers does MLOps MENA have accordin… | 7,388 followers on the live page (linkedin.com/company/ml… | OLD COPY MLOps-MENA is a free community for ML & MLOps en… | FAIL |
+| q01 | in | en | How many LinkedIn followers does MLOps MENA have accordin… | 7,388 followers on the live page (linkedin.com/company/ml… | LinkedIn followers (live page) \| 7,388 \| linkedin.com/c… | PASS |
 | q02 | in | en | How many videos has the YouTube channel published and how… | 108 videos and about 3,520 subscribers (shown as 3.52K),… | YouTube subscribers \| 3.52K \| YouTube channel, 9-12-202… | PASS |
 | q03 | in | ar-EG | كورس الـ FDE بكام، وبياخد قد إيه؟ | بـ 5,000 جنيه مصري، ومدته 6 أسابيع بمعدل 5 ساعات في الأسب… | كورس 6:Forward Deployed Engineer (FDE) أسابيع، 5 ساعات في… | PASS |
 | q04 | in | ar-EG | أعمل إيه عشان آخد شهادة كورس الـ MLOps Practitioner؟ | تتفرج على كل الفيديوهات المطلوبة للآخر (أو تعلمها كمكتملة… | كورس ال :MLOps Practitioner مجاني، بالسرعة اللي تناسبك (s… | FAIL |
 | q05 | in | en | If I cancel a paid course three days after the first sess… | Yes. A full refund applies if you cancel within 7 days of… | Paid courses. Full refund any time before the course star… | PASS |
 | q06 | in | en | When is the capstone submission deadline? | Sunday 13 December, 7:00 pm Cairo time, from the homepage… | * capstone submission deadline: Sunday 13 December, 7:00… | PASS |
 | q07 | in | en | Who founded MLOps MENA, and is there a co-founder? | Aya Nasser Salama is the founder (and team lead for AI Le… | Aya Nasser Salama (Founder, Senior MLOps Engineer); Abdal… | PASS |
-| q08 | in | en | Who leads AI research and who leads AI content? | Khadija Ahaidous leads AI Research (research direction, p… | Basem Abusaif \| Community Director (Platform and Content… | FAIL |
+| q08 | in | en | Who leads AI research and who leads AI content? | Khadija Ahaidous leads AI Research (research direction, p… | AI Content Lead (roadmaps, articles, session materials) \… | PASS |
 | q09 | in | en | How long does the Basic MLOps Engineer roadmap take and h… | 6–9 months at 10–15 hours a week, 5 phases, 51 resources. | A: Not for the community or the roadmaps. The Basic MLOps… | FAIL |
 | q10 | in | en | The homepage says the community publishes seven roadmaps.… | Eight roadmaps, 322 free resources in total. The homepage… | This is not in the knowledge base, so I will not guess. A… | FAIL |
 | q11 | in | en | How much time does the DevOps to MLOps Transition roadmap… | The page draws it as "5–3 شهور، 15–10 ساعة أسبوعيا" (5–3… | Roadmap \| Level \| Time \| Phases \| Resources / DevOps… | PASS |
@@ -50,8 +50,8 @@ in-scope miss retrieval or answer, with the evidence.
 
 | branch | what it does | on the same 20 questions | cost |
 |---|---|---|---|
-| **`no-llm` branch, extractive** (measured) | quotes a window of consecutive lines; refuses when the evidence does not carry the answer | **13 / 20** — 9 of 16 in scope answered, 4 of 4 out of scope correctly declined | **$0** — no service is called at all |
-| **`main`, with the language model** (measured) | reads the same retrieved passages and writes the answer in its own words, citing the passage it used; falls back to the extractive answer on any failure | **18 / 20** — 14 of 16 in scope answered, 4 of 4 out of scope correctly declined. Cited-span-only: 18/20. Two misses remain: q12 (the provider returned HTTP 404 for that question, so the extractive path answered, and it misses it) and q16 (answered, but not with the fact asked for). Measured on Google's Gemini `gemini-flash-lite-latest`; `docs/llm-branch.md` on `main` has the row-by-row record | **$0** on a free tier; one model call per reply, two when the quote needs a retry. A paid key would be billed per token by the provider |
+| **`no-llm` branch, extractive** (measured) | quotes a window of consecutive lines; refuses when the evidence does not carry the answer | **15 / 20** — 11 of 16 in scope answered, 4 of 4 out of scope correctly declined | **$0** — no service is called at all |
+| **`main`, with the language model** (measured) | reads the same retrieved passages and writes the answer in its own words, citing the passage it used; falls back to the extractive answer on any failure | **19 / 20** — 15 of 16 in scope answered, 4 of 4 out of scope correctly declined. Cited-span-only: 19/20. One miss remains: q16 (answered, but not with the fact asked for; the key expects a literal wording the answer does not use). Measured on Google's Gemini `gemini-flash-lite-latest`; `docs/llm-branch.md` on `main` has the row-by-row record | **$0** on a free tier; one model call per reply, two when the quote needs a retry. A paid key would be billed per token by the provider |
 
 **When the extractive path is enough.** For a corpus this size and a question set this narrow, it
 is enough whenever the question is phrased the way the document phrases it: it answers 9 of 16

@@ -1,7 +1,7 @@
-# MLOps MENA: the no-LLM build (BM25 + quoted answers)
+# MLOps MENA — the no-LLM build (BM25 + quoted answers)
 
 **This is the `no-llm` branch of the MLOps MENA assistant.** It retrieves with BM25 over 49 chunks and answers by quoting the document, with the section and page: no language model, no API key, no network call anywhere in the path.
-It scores **13 of 20** on the project's 20 questions. `main`, which puts a language model on the same retrieval and the same answer layer, scores **18 of 20**.
+It scores **15 of 20** on the project's 20 questions. `main`, which puts a language model on the same retrieval and the same answer layer, scores **19 of 20**.
 
 ## Run it and test it
 
@@ -18,8 +18,8 @@ The first prints one answer as JSON: the quoted line, its section, its page, its
 
 | build | score | what the model adds | what it costs | latency | hallucination risk |
 |---|---|---|---|---|---|
-| **`no-llm`, this branch** | **13 / 20** | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
-| **`main`, with the language model** | 18 / 20 | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
+| **`no-llm`, this branch** | **15 / 20** | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
+| **`main`, with the language model** | 19 / 20 | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
 
 ## Limits of this build
 
