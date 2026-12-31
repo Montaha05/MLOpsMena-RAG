@@ -15,7 +15,6 @@ flowchart TD
     E --> F["src/answer.py<br/>window scoring: coverage + anchors"]
     F --> G["answer + section + page<br/>or a refusal"]
     G --> H1["Telegram bot<br/>Cloudflare Worker"]
-    F -. optional, free tier .-> I["src/llm.py<br/>Gemini or Groq"]
     I --> G
 ```
 
@@ -112,11 +111,9 @@ PDF
 │   ├── embed.py           the E5 ONNX wrapper
 │   ├── retrieval.py       BM25 + dense, fused by rank
 │   ├── ask.py             retrieval only, on the command line
-│   ├── answer.py          the answer layer: quote, cite, or decline (--llm: generate)
-│   └── llm.py             the two providers behind --llm, and its failure taxonomy
+│   └── answer.py          the answer layer: quote, cite, or decline
 ├── eval/                  everything that measures or validates
 │   ├── export_demo.py     rebuilds demo/data.js and demo/eval-set.js from data/
-│   ├── evaluate_llm.py    the extractive vs generative comparison
 │   ├── eval_spec.py       the 20 questions, their spans and their caveats
 │   ├── answer_keys.py     what a correct quote must contain
 │   ├── build_eval.py      validates the set against the corpus, writes it out

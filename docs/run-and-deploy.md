@@ -66,10 +66,8 @@ endpoint to expose.
 ## Environment variables and secrets
 
 **The Python pipeline needs no key and no environment variable.** It runs offline; the only
-thing it needs from outside is the embedding model file in step 3 of *Run it locally*. The
-optional generative path reads its key from a **file** you name, never from the repository:
-`python src/answer.py --llm --key-file /path/to/key "سؤالك"`. The file is read at run time, used
-for that call and never logged or written anywhere.
+thing it needs from outside is the embedding model file in step 3 of *Run it locally*. This branch
+has no model to call, so there is no key to name, read or lose.
 
 **The Telegram bot runs on a Worker, so its secrets live in the Worker.** They are set once from
 your machine with `wrangler secret put <NAME>` and never appear in this repository:
@@ -78,9 +76,6 @@ your machine with `wrangler secret put <NAME>` and never appear in this reposito
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` | BotFather, `/newbot` | every reply |
 | `TELEGRAM_WEBHOOK_SECRET` | you choose it: `openssl rand -hex 24` | every reply; Telegram echoes it in a header and the Worker refuses a request without it |
-| `LLM_API_KEY` | Google AI Studio (Gemini free tier) or Groq | the generative branch only |
-| `GROQ_API_KEY` | console.groq.com | optional: the second provider, used only when the first fails |
-| `ANSWER_BRANCH` | a plain Worker variable, not a secret: `generative` or unset | optional; unset means the extractive path answers |
 
 No key, token or credential is in any file in this repository, and none is written to one. The
 Worker's own deployment is described in `docs/cloudflare-worker.md`.

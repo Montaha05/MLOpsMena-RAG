@@ -12,9 +12,8 @@ damaged-line note. It runs 24/7 with no server, because Telegram calls it when a
 - `python eval/check_parity.py` is the gate: it fails if the engine's answers drift from the
   Python's, and it runs `bot/selfcheck.js` as its last leg, so a drifting bot fails the gate.
 - Its secrets are Worker secrets, never in the repository: `TELEGRAM_BOT_TOKEN` and
-  `TELEGRAM_WEBHOOK_SECRET` for every reply, plus `LLM_API_KEY` (and optionally `GROQ_API_KEY`)
-  only for the generative branch. The webhook checks the secret header on every request, so only
-  Telegram can make the bot answer. The full table is under *Environment variables and secrets*.
+  `TELEGRAM_WEBHOOK_SECRET` for every reply, and nothing else: this build has no model key. The
+  webhook checks the secret header on every request, so only Telegram can make the bot answer. The full table is under *Environment variables and secrets*.
 - `/start` and `/help` give the same short English welcome, listing what the bot answers and three
   questions to try; `/about` answers in Arabic and English. The command list is set on the bot
   itself, so Telegram shows it in the chat menu.

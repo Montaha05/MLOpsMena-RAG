@@ -60,8 +60,9 @@ Three sentences to keep out of your mouth, and the true version of each:
 
 - **Not "it's production-ready".** It is a workshop project that is deployed, and the list above is
   what it would take to be more. Say "it is live and you can try it", not "it is production-grade".
-- **Not "it scores 18 out of 20".** That is one measurement of one hosted model on one day. Say
-  "on the 20 questions I wrote, it answered 18, and the run is in `docs/evaluation.md`".
+- **Not "it scores 13 out of 20" as if that were the whole project.** It is one measurement of this
+  branch on the 20 questions I wrote; `main` answers 18 with a model, and both runs are in
+  `docs/evaluation.md`. Say which build you mean.
 - **Not "Arabic retrieval is strong".** It is strong where the question is worded the way the
   document words it: on the four colloquial questions it finds a passage carrying the fact in 3 of
   4, and the fourth is the one it misses. Say that number, not "it handles Arabic".

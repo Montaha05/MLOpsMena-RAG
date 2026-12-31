@@ -51,18 +51,19 @@ in-scope miss retrieval or answer, with the evidence.
 | branch | what it does | on the same 20 questions | cost |
 |---|---|---|---|
 | **`no-llm` branch, extractive** (measured) | quotes a window of consecutive lines; refuses when the evidence does not carry the answer | **13 / 20** — 9 of 16 in scope answered, 4 of 4 out of scope correctly declined | **$0** — no service is called at all |
-| **`main`, with the language model** (measured) | reads the same retrieved passages and writes the answer in its own words, citing the passage it used; falls back to the extractive answer on any failure | **18 / 20** — 14 of 16 in scope answered, 4 of 4 out of scope correctly declined. Cited-span-only: 18/20. Two misses remain: q12 (the provider returned HTTP 404 for that question, so the extractive path answered, and it misses it) and q16 (answered, but not with the fact asked for). Measured on Google's Gemini `gemini-flash-lite-latest`; `docs/llm-branch.md` has the row-by-row record | **$0** on a free tier; one model call per reply, two when the quote needs a retry. A paid key would be billed per token by the provider |
+| **`main`, with the language model** (measured) | reads the same retrieved passages and writes the answer in its own words, citing the passage it used; falls back to the extractive answer on any failure | **18 / 20** — 14 of 16 in scope answered, 4 of 4 out of scope correctly declined. Cited-span-only: 18/20. Two misses remain: q12 (the provider returned HTTP 404 for that question, so the extractive path answered, and it misses it) and q16 (answered, but not with the fact asked for). Measured on Google's Gemini `gemini-flash-lite-latest`; `docs/llm-branch.md` on `main` has the row-by-row record | **$0** on a free tier; one model call per reply, two when the quote needs a retry. A paid key would be billed per token by the provider |
 
 **When the extractive path is enough.** For a corpus this size and a question set this narrow, it
 is enough whenever the question is phrased the way the document phrases it: it answers 9 of 16
 in-scope questions correctly and refuses all four out-of-scope ones, with no key, no network and
 no per-reply cost. It stops being enough where the reader's phrasing drifts from the document's
 - colloquial Arabic, a question that mixes two facts, a question whose wording appears nowhere
-in the file - and that is exactly the gap the LLM branch closes: five more in-scope answers for
-one free-tier call per reply.
+in the file - and that is exactly the gap `main`'s language model closes: five more in-scope
+answers for one free-tier call per reply.
 
-Both rows are now measured, on the same 20 questions, with the same keys and the same grading
-rule. The generative branch buys five in-scope answers and costs nothing out of scope: it
+Both rows are measured, on the same 20 questions, with the same keys and the same grading rule.
+The row for `main` was measured on that branch; this branch cannot run it, because it has no model
+and no key. What the model buys is five in-scope answers at no cost out of scope: it
 declines all four questions it should decline, including the one the earlier build got wrong
 by phrasing a refusal as an answer. The two it still misses are not refusals - one is the
 verbatim guard rejecting a quote the model invented, the other is a wrong fact - and both fall
@@ -75,9 +76,10 @@ sentences each mentioned an absence, so a two-part answer written as one sentenc
 founder, and the passages do not state whether there is a co-founder") was thrown away at
 random. The rule now works clause by clause - a clause that states a fact is not an absence, and
 a sentence is a refusal only when every clause in it is one - and the same rule runs in
-`src/answer.py` and `bot/generative.js`, with q07's phrasing held in the parity probes. q07 was
+`src/answer.py` and in the Worker's generative branch on `main`, with q07's phrasing held in the
+parity probes. q07 was
 then asked ten times in a row and answered all ten, where before it flipped between answered and
-declined. `docs/llm-branch.md` records that, because a single run of a hosted model is not a
+declined. `docs/llm-branch.md` on `main` records that, because a single run of a hosted model is not a
 stable quantity and the honest table says so.
 
 The bot still ships the extractive path, which needs no key and no network, and falls back to it whenever the model or the provider fails.

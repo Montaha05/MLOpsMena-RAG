@@ -333,6 +333,10 @@ the first one had never been stable. The number the project reports is now 9 of
 
 ## 24. A generative branch that is allowed to fail, and only in one direction
 
+> This branch (`no-llm`) does not contain that code: it is on `main`. The decision is kept
+> here because it explains the comparison table, and because the extractive path it falls
+> back to is the whole of this branch.
+
 **Chose:** an optional `--llm` path on the same retrieval. The model reads the five retrieved
 passages, answers only from them in the language of the question, quotes the words it used,
 and names the passage; the section and page come from that passage, never from the model. If

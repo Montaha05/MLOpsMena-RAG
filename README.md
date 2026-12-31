@@ -15,11 +15,14 @@
 
 </div>
 
+> **This branch is the no-LLM build.** No model, no key, no network call: every answer is a quote
+> from the corpus. It scores **13 of 20** on the same 20 questions that `main`, which has the
+> language model, scores 18 of 20 on.
+
 - [What it is](#-what-it-is) · [Results](#-results) · [Live](#-live) · [Quick start](#-quick-start)
 - [What is verified](#-what-is-verified) · [Guard examples](#-guard-examples) · [Why these choices](#-why-these-choices)
 - [Limits](#-limits) · [Demo versus production](#-demo-versus-production) · [Documentation](#-documentation)
-- Two branches, one system: `main` is the full build with the language model, `no-llm` is the same
-  system with no model in it, [details](#-the-two-branches)
+- This branch has no model in it; `main` is the same system with the model on top, [details](#-the-two-branches)
 
 ---
 
@@ -44,8 +47,8 @@ What it does, in four lines:
 
 | build | score | what the model adds | what it costs | latency | hallucination risk |
 |---|---|---|---|---|---|
-| **`main`, with the language model** | **18 / 20** | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
-| **`no-llm` branch, extractive only** | 13 / 20 | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
+| **`no-llm` branch, this one** | **13 / 20** | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
+| **`main`, with the language model** | 18 / 20 | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
 
 Retrieval, hybrid: **R@1 0.44** strict, **0.69** any-chunk; **MRR 0.60 / 0.80**. Every number is
 produced by a command in [What is verified](#-what-is-verified).
@@ -60,8 +63,8 @@ returns `{status, answer, sources: [{section, page, chunk_id}], branch}`, and `G
 the corpus size and which provider is configured. No secret is read or returned by either.
 `DEPLOYMENT_AR.md` is the Arabic step-by-step for the deploy.
 
-When the free tier is exhausted or the provider is down, the bot degrades to the quoted
-answer and says so in one line; it never returns an error page.
+There is no provider to be exhausted or to be down: every reply is the quoted answer, and the
+bot never returns an error page.
 
 ## ⚡ Quick start
 
@@ -90,8 +93,7 @@ fresh clone, and `python src/answer.py --method=bm25 "<question>"` answers with 
 | chunks, each with its section and page | 50 | `wc -l data/clean-chunks.jsonl` |
 | cleaning anchors still present | 10 of 10 | `python src/extract.py <pdf> -o data/clean.jsonl --check` |
 | Arabic-Indic numerals normalised | 61 runs · 9 corrected · 4 flagged | `docs/dates-numerals-audit.md` |
-| 20 questions, with the model (`main`) | 18 / 20 | `python eval/evaluate_llm.py --key-file <key>` |
-| 20 questions, no model (`no-llm` branch) | 13 / 20 | `python eval/evaluate_answers.py` |
+| 20 questions, this branch | 13 / 20 | `python eval/evaluate_answers.py` |
 | retrieval, hybrid, the pinned chunk | R@1 0.44 · MRR 0.60 | `python eval/evaluate_retrieval.py` |
 | retrieval, any chunk carrying the fact | R@1 0.69 · MRR 0.80 | `python eval/evaluate_retrieval.py` |
 | the bot's engine and Python agree on all 20 | 20 / 20 | `python eval/check_parity.py` |
@@ -131,32 +133,31 @@ with `2. Statistics — community size (الأرقام) · page 3 · chunk c005`
   is small enough to ship inside the Worker. [decisions](docs/decisions.md)
 - **Hybrid retrieval over dense alone.** On the four colloquial questions hybrid finds a chunk
   carrying the fact in 3 of 4, against 2 of 4 for either method alone. [retrieval](docs/retrieval-report.md)
-- **The model is a layer on top, never the floor.** Retrieval, the quote and the refusal are
-  extractive; the model only rephrases what those already found, and it falls back to the
-  extractive reply when it fails. [decisions](docs/decisions.md)
+- **No model, on purpose.** Retrieval, the quote and the refusal are the whole system here: no
+  key to leak, no quota to run out, no invented fact to catch, and an answer you can check against
+  the corpus line by line. [decisions](docs/decisions.md)
 - **The refusal rule is part of the answer.** A fact the document marks unpublished is reported as
   unpublished. [decisions](docs/decisions.md)
 
 ## 🧩 The two branches
 
-`main` is the full build: hybrid retrieval (BM25 + E5), an extractive answer layer, and a language
-model on top of it that turns the retrieved passages into a fluent answer, in the language of the
-question, with the same section, page and quote underneath. If the model is unavailable, rate-limited
-or produces a quote that is not verbatim, the reply falls back to the extractive answer and says so.
+This branch is the same system with no language model in it at all. Hybrid retrieval (BM25 + E5)
+finds the passages, the extractive answer layer quotes a window of consecutive lines from them and
+names the section and page, and it declines in the language of the question when the evidence does
+not carry the answer. There is no `llm.py`, no provider, no key and no network call anywhere in the
+path.
 
-`no-llm` is the same system with no language model in it at all: no key, no network, no model call.
-It is the same code path `main` falls back to, and it scores 13 of 20 against `main`'s 18 of 20 on
-the same 20 questions, in [docs/evaluation.md](docs/evaluation.md).
-
-The model can be turned off on `main` by removing `ANSWER_BRANCH=generative` from the Worker (any
-other value, or none, means extractive), or by leaving `--llm` off on the command line.
+`main` is the same retrieval and the same answer layer with a language model on top: it rephrases
+the retrieved passages in the language of the question, quotes the words it used, and falls back to
+exactly this branch's reply when the model fails. That build scores 18 of 20; this one scores 13 of
+20. Both are measured on the same 20 questions in [docs/evaluation.md](docs/evaluation.md), and the
+table above is the comparison the rubric asks for.
 
 ## ⚠️ Limits
 
-- **Without the model the answer is literal**: 9 of 16 in scope, and it misses wording that drifts
-  from the document's. That is what the `no-llm` branch is for, and what the full build falls back to.
-- **With the model it is a hosted service**: one question fell back on a provider error, one answered
-  with the wrong fact, and the free tier is somebody else's quota.
+- **The answer is literal**: 9 of 16 in scope, and it misses wording that drifts from the
+  document's. That is the price of never inventing a word, and `main` spends a model call to buy
+  five of those back.
 - **One document, no permissions**: everyone sees the same corpus.
 
 [docs/limits.md](docs/limits.md) has the detail.

@@ -3,12 +3,11 @@
 
 Long polling, no webhook, so it runs on any host that can keep a process alive
 without a public URL. It is a thin wrapper: every reply comes from
-`answer.Extractive.answer()` (or `answer.Generative` when `--llm` is passed), so
-the bot cannot answer differently from the system that was measured - the same
-quote, the same section and page, the same refusal, the same damaged-line note.
+`answer.Extractive.answer()`, so the bot cannot answer differently from the
+system that was measured - the same quote, the same section and page, the same
+refusal, the same damaged-line note. There is no model in this build.
 
     python src/bot.py --token-file /path/to/token
-    python src/bot.py --token-file /path/to/token --llm --key-file /path/to/key
     python src/bot.py --token-file /path/to/token --once     # one polling round, then exit
     python src/bot.py --self-test                            # no network, no token
 
@@ -121,10 +120,8 @@ def render(out, limit=MAX_MESSAGE):
     return text
 
 
-def answer_for(question, extractive, generative=None):
+def answer_for(question, extractive):
     """The one place a reply is produced, so the bot cannot diverge."""
-    if generative is not None:
-        return generative.answer(question)
     return extractive.answer(question)
 
 
@@ -144,10 +141,9 @@ def self_test():
 
 # -------------------------------------------------------------------- loop
 def run(args):
-    from answer import Extractive, Generative
+    from answer import Extractive
     token = read_token(args.token_file)
     extractive = Extractive()
-    generative = Generative(key_file=args.key_file) if args.llm else None
 
     offset = 0
     failures = 0
@@ -181,12 +177,8 @@ def run(args):
                          'policies, the team. I quote the knowledge base and show the page. '
                          'If it is not in there, I say so instead of guessing.')
             else:
-                out = answer_for(text, extractive, generative)
+                out = answer_for(text, extractive)
                 reply = render(out)
-                if (out.get('llm') or {}).get('fell_back_to'):
-                    reply += '\n\n(generative path unavailable: ' + \
-                             str(out['llm'].get('reason', 'unknown')) + '; ' \
-                             'answered from the extractive path)'
             try:
                 call(token, 'sendMessage', {'chat_id': chat_id, 'text': reply})
             except BotUnavailable as exc:
@@ -198,9 +190,6 @@ def run(args):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--token-file', help='file holding the BotFather token')
-    parser.add_argument('--llm', action='store_true',
-                        help='answer with the generative path, falling back to extractive')
-    parser.add_argument('--key-file', help='file holding the model API key, for --llm')
     parser.add_argument('--once', action='store_true', help='one polling round, then exit')
     parser.add_argument('--self-test', action='store_true',
                         help='render three answers without a token or the network')

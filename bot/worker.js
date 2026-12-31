@@ -1,8 +1,11 @@
 /* The Telegram bot, as a Cloudflare Worker: a webhook, not a polling loop.
 
+   This is the no-LLM build. There is no model, no key and no network call beyond
+   Telegram itself: the reply is text copied from the corpus.
+
    It answers with the SAME engine the Python is checked against - `../demo/answer.js`
    over `../demo/data.js`, the port that `check_parity.py` keeps honest - so the
-   bot cannot answer differently from the page or from the Python.
+   bot cannot answer differently from the Python.
 
    Two secrets, both from Worker secrets, never from this file:
      TELEGRAM_BOT_TOKEN         from BotFather
@@ -15,7 +18,6 @@
 import './shim.js';
 import '../demo/data.js';
 import * as answerModule from '../demo/answer.js';
-import { answerGenerative } from './generative.js';
 
 /* The page script exports itself the CommonJS way (`module.exports`) because it
    was written for a <script> tag; a bundler hands that back as the default. */
@@ -30,28 +32,9 @@ function getEngine() {
   return engine;
 }
 
-/* Chunks by id, for the generative branch's passages. Built once. */
-let chunkIndex = null;
-function getChunks() {
-  if (!chunkIndex) {
-    chunkIndex = {};
-    for (const chunk of globalThis.RAG_DATA.chunks || []) chunkIndex[chunk.id] = chunk;
-  }
-  return chunkIndex;
-}
-
-/* Which branch answers is a Worker setting, not a code change:
-     ANSWER_BRANCH=generative   the model answers, the extractive path is the floor
-     anything else (the default) the extractive path answers, exactly as before
-   LLM_API_KEY holds the provider key; it is never read from the repository. */
-export function branch(env) {
-  return env && env.ANSWER_BRANCH === 'generative' && env.LLM_API_KEY
-    ? 'generative' : 'extractive';
-}
-
-/* Telegram shows whatever it is given; no parse_mode is set, so nothing is
-   interpreted. Markdown emphasis characters would still read as noise, so they
-   are removed rather than escaped. */
+/* Telegram is sent parse_mode HTML, so the few tags we emit are interpreted. Any
+   markdown emphasis characters the corpus carries would still read as noise, so
+   they are removed rather than escaped. */
 export function plain(text) {
   return String(text || '')
     .replace(/[*_`~]+/g, '')
@@ -105,12 +88,9 @@ async function send(token, chatId, text) {
   }
 }
 
-/* A generative answer says what it found in its own words, then shows the words it
-   relied on and where they are, and which branch answered. */
-/* Telegram is given HTML, so every piece of text that comes from the corpus or the
-   model is escaped. The layout is: the answer, one source line, then the verbatim
-   quote folded into an expandable blockquote. The branch is named only when the
-   extractive path answered, and then in one sentence. */
+/* Telegram is given HTML, so every piece of text that comes from the corpus is
+   escaped. The layout is: the quoted passage, one source line under it, then one
+   sentence when the reply needs explaining. */
 export function esc(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
@@ -203,27 +183,13 @@ export function renderBranch(done) {
 
   if (out.status !== 'answered') {
     let text = esc(plain(out.message));
-    if (done.branch !== 'generative') text += '\n\n' + esc(done.note || '');
+    text += '\n\n' + esc(done.note || '');
     return text.trim();
   }
 
   const quote = esc(plain(out.quote));
-  const answer = esc(plain(out.answer || ''));
 
-  if (done.branch === 'generative') {
-    // Every cited passage is quoted, stacked in the one folded block with a blank
-    // line between. The source line is never dropped; the quotes are, if they
-    // would push the message past the limit.
-    const quotes = sources.map(function (item) { return esc(plain(item.quote)); })
-      .filter(function (q) { return q; });
-    const folded = '<blockquote expandable>' + quotes.join('\n\n') + '</blockquote>';
-    let text = (answer ? answer + '\n\n' : '') + source + '\n\n' + folded;
-    if (text.length > LIMIT) text = (answer ? answer + '\n\n' : '') + source;
-    if (text.length > LIMIT) text = text.slice(0, LIMIT - 1) + '\u2026';
-    return text;
-  }
-
-  // The extractive path stands in: the quote is the answer, and one sentence says why.
+  // The quote is the answer, and one sentence says why.
   const marker = datedMarker(out.quote);
   const sourceDated = marker ? source.replace('</i>', ' \u00b7 ' + esc(marker) + '</i>') : source;
   let text = quote + '\n\n' + sourceDated + (done.note ? '\n\n' + esc(done.note) : '');
@@ -259,7 +225,7 @@ const START_TEXT = (
    Telegram. Same retrieval, same gate, same citations as the bot's reply; no
    secret is read, echoed or named in either response.
 --------------------------------------------------------------------------- */
-function apiSources(out, branchName) {
+function apiSources(out) {
   const list = (out.sources && out.sources.length)
     ? out.sources
     : [{ section: out.section, pages: out.pages, chunk: out.chunk }];
@@ -274,54 +240,18 @@ function apiSources(out, branchName) {
   }).filter(function (item) { return item.section || item.page; });
 }
 
-function apiPayload(out, branchName, note) {
+function apiPayload(out) {
   const answered = out.status === 'answered';
-  const payload = {
+  return {
     status: answered ? 'answered' : 'declined',
-    answer: answered ? (out.answer || out.quote || '') : (out.message || ''),
-    sources: answered ? apiSources(out, branchName) : [],
-    branch: branchName,
+    answer: answered ? (out.quote || '') : (out.message || ''),
+    sources: answered ? apiSources(out) : [],
+    branch: 'extractive',
   };
-  // A fallback says so, in the same words the bot uses, so a client cannot mistake
-  // an extractive answer for a model one.
-  if (note) payload.note = note;
-  return payload;
 }
 
-async function apiAnswer(question, env) {
-  if (branch(env) === 'generative') {
-    try {
-      const done = await answerGenerative(question, getEngine(), getChunks(), env, 20000);
-      // done.branch is what actually answered, which is 'extractive' when the model fell over.
-      return apiPayload(done.out, done.branch || 'generative',
-        done.branch === 'extractive' ? done.note : null);
-    } catch (error) {
-      console.log('api: generative failed: ' + String(error && error.message).slice(0, 120));
-    }
-  }
-  return apiPayload(getEngine().answer(question, 0.5, 1), 'extractive');
-}
-
-/* A best-effort per-IP throttle, held in isolate memory. It does not span edge
-   nodes and it resets when the isolate recycles, which is fine: its job is to stop
-   a script from spending the free tier in a loop, not to be a rate limiter. A
-   throttled request never reaches the model. */
-const RATE_LIMIT = 10;
-const RATE_WINDOW_MS = 60 * 1000;
-const recentHits = new Map();
-
-function throttled(request) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const now = Date.now();
-  const hits = (recentHits.get(ip) || []).filter(function (t) { return now - t < RATE_WINDOW_MS; });
-  if (hits.length >= RATE_LIMIT) {
-    recentHits.set(ip, hits);
-    return true;
-  }
-  hits.push(now);
-  recentHits.set(ip, hits);
-  if (recentHits.size > 5000) recentHits.clear();
-  return false;
+function apiAnswer(question) {
+  return apiPayload(getEngine().answer(question, 0.5, 1));
 }
 
 function json(body, status) {
@@ -350,20 +280,17 @@ export default {
         ok: true,
         service: 'mlops-mena-bot',
         chunks: (globalThis.RAG_DATA.chunks || []).length,
-        branch: branch(env),
-        provider: branch(env) === 'generative'
-          ? (env.GROQ_API_KEY ? 'gemini, groq fallback' : 'gemini')
-          : 'none: the extractive path answers',
+        branch: 'extractive',
+        provider: 'none: this build has no model',
       });
     }
     if (request.method === 'POST' && url.pathname === '/api/chat') {
-      if (throttled(request)) return json({ error: 'too many requests; try again in a minute' }, 429);
       let body;
       try { body = await request.json(); } catch (error) { return json({ error: 'body must be JSON' }, 400); }
       const question = typeof body.question === 'string' ? body.question.trim() : '';
       if (!question) return json({ error: 'question is required' }, 400);
       if (question.length > 500) return json({ error: 'question is too long (max 500 characters)' }, 413);
-      return json(await apiAnswer(question, env));
+      return json(apiAnswer(question));
     }
     if (request.method === 'GET' && url.pathname === '/') {
       return new Response('MLOps MENA bot: webhook at POST /telegram, JSON at POST /api/chat, health at GET /health\n', { status: 200 });
@@ -403,17 +330,6 @@ export default {
               'اقتباس بدون أي موديل لغوي، فكل إجابة نص من الملف نفسه.\n\n' +
               'Built on the MLOps MENA knowledge base: BM25 search plus a quote-only answer ' +
               'layer with no language model, so every answer is text from the document itself.';
-    } else if (branch(env) === 'generative') {
-      try {
-        const done = await answerGenerative(text, getEngine(), getChunks(), env, 20000);
-        reply = renderBranch(done);
-        console.log('generative: branch ' + done.branch +
-                    (done.reason ? ' fallback(' + done.reason + ')' : '') +
-                    ' chars ' + reply.length);
-      } catch (error) {
-        reply = answerText(text) + '\n\n- answered by the extractive branch';
-        console.log('generative failed: ' + String(error && error.message).slice(0, 120));
-      }
     } else {
       try {
         reply = answerText(text);
