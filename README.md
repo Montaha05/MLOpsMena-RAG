@@ -1,184 +1,38 @@
-<div align="center">
+# MLOps MENA — the no-LLM build (BM25 + quoted answers)
 
-<h1>MLOps MENA: a RAG assistant that quotes its source</h1>
+**This is the `no-llm` branch of the MLOps MENA assistant.** It retrieves with BM25 over 50 chunks and answers by quoting the document, with the section and page: no language model, no API key, no network call anywhere in the path.
+It scores **13 of 20** on the project's 20 questions. `main`, which puts a language model on the same retrieval and the same answer layer, scores **18 of 20**.
 
-<p>Ask about the community in Arabic or English. Every answer is a verbatim quote with the section and page it came from.</p>
+## Run it and test it
 
-<p>
-<a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11-3776ab?logo=python&logoColor=white" alt="Python 3.11"></a>
-<a href="docs/run-and-deploy.md"><img src="https://img.shields.io/badge/runs%20on-CPU-4b5563" alt="Runs on CPU"></a>
-<a href="docs/cost.md"><img src="https://img.shields.io/badge/cost-%240-2f7d4f" alt="Cost: $0"></a>
-<a href="https://t.me/mlopsmena_mo_bot"><img src="https://img.shields.io/badge/telegram-@mlopsmena__mo__bot-26a5e4?logo=telegram&logoColor=white" alt="Telegram bot"></a>
-<a href="docs/evaluation.md"><img src="https://img.shields.io/badge/tests-passing-2f7d4f" alt="Tests passing"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f7d4f" alt="License: MIT"></a>
-</p>
+Two commands. No bot, no key, no model file, nothing to install beyond `requirements.txt`.
 
-</div>
+```bash
+python src/answer.py --method=bm25 "How many LinkedIn followers does MLOps MENA have?"
+node demo/parity.js
+```
 
-> **This branch is the no-LLM build.** No model, no key, no network call: every answer is a quote
-> from the corpus. It scores **13 of 20** on the same 20 questions that `main`, which has the
-> language model, scores 18 of 20 on.
+The first prints one answer as JSON: the quoted line, its section, its page, its chunk id. The second runs all 20 evaluation questions through the same engine the bot uses and prints a pass/fail line for each: 13 PASS, 7 FAIL.
 
-- [What it is](#-what-it-is) · [Results](#-results) · [Live](#-live) · [Quick start](#-quick-start)
-- [What is verified](#-what-is-verified) · [Guard examples](#-guard-examples) · [Why these choices](#-why-these-choices)
-- [Limits](#-limits) · [Demo versus production](#-demo-versus-production) · [Documentation](#-documentation)
-- This branch has no model in it; `main` is the same system with the model on top, [details](#-the-two-branches)
-
----
-
-## 🌍 What it is
-
-A question about MLOps MENA gets a passage quoted from a 19-page bilingual knowledge base, with the
-section and page. If the document cannot answer, the assistant says so and points at the community.
-
-<div align="center">
-<img src="docs/images/bot.png" width="300" alt="The bot on Telegram: profile photo, name, username, short description and a START button">
-<br><em>The bot on Telegram. Its description, short description and command list are set through the API.</em>
-</div>
-
-What it does, in four lines:
-
-- **Every answer is a quote** with the section and page it came from.
-- **It refuses** when the document cannot answer, and points at the community's channels instead.
-- **The model is optional and measured both ways**: 18 of 20 with it, 13 of 20 without it, on the same 20 questions.
-- **It runs at zero cost**: CPU only, open-source models, free tiers.
-
-## 📊 Results
+## The comparison the project asks for
 
 | build | score | what the model adds | what it costs | latency | hallucination risk |
 |---|---|---|---|---|---|
-| **`no-llm` branch, this one** | **13 / 20** | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
+| **`no-llm`, this branch** | **13 / 20** | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
 | **`main`, with the language model** | 18 / 20 | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
 
-Retrieval, hybrid: **R@1 0.44** strict, **0.69** any-chunk; **MRR 0.60 / 0.80**. Every number is
-produced by a command in [What is verified](#-what-is-verified).
+## Limits of this build
 
-## 🚀 Live
+- **The answer is literal.** It quotes a window of consecutive lines and names the section and page; when the question is worded the way the document words it, that is enough (9 of 16 in-scope questions). When the wording drifts, it misses, and it refuses rather than guessing.
+- **Colloquial Arabic is partial.** On the four colloquial questions it finds a passage carrying the fact in 3 of 4; the fourth is the one it misses.
+- **BM25 only.** There is no dense half here, so a question written in words the corpus never uses will miss where an embedding would have found it. On these 20 questions it changes no verdict.
+- **One document, no permissions.** Everyone sees the same corpus, and the corpus is one 19-page PDF.
 
-**Telegram bot**: [@mlopsmena_mo_bot](https://t.me/mlopsmena_mo_bot). Open it, ask in Arabic or
-English, nothing to install and nothing to run.
+The detail behind every number is in `docs/`: `evaluation.md` for the 20 questions, `parity.md` for how this engine is held to the Python, `limits.md` for what the project does not do.
 
-**JSON API**, on the same Worker and the same engine: `POST /api/chat` with `{"question": "..."}`
-returns `{status, answer, sources: [{section, page, chunk_id}], branch}`, and `GET /health` returns
-the corpus size and which provider is configured. No secret is read or returned by either.
-`DEPLOYMENT_AR.md` is the Arabic step-by-step for the deploy.
+## What is not here
 
-There is no provider to be exhausted or to be down: every reply is the quoted answer, and the
-bot never returns an error page.
-
-## ⚡ Quick start
-
-Four commands. None of them needs the PDF or the embedding model. They run the bot's engine and
-the checks against the corpus already in `data/`.
-
-```bash
-pip install -r requirements.txt
-python eval/export_demo.py --check             # the bot's data matches the corpus
-python eval/check_parity.py                    # the bot's engine and the Python agree on all 20
-node bot/selfcheck.js                          # the bot replies with the engine's words
-```
-
-The full pipeline is in [docs/run-and-deploy.md](docs/run-and-deploy.md), with the deploy steps and
-the environment variables. Two files are not in the repository because they are large: the source
-PDF (put it in the project root before step 1) and the embedding model (one download, ~113 MB). The
-clean corpus and the chunks built from it **are** committed, so everything after step 1 runs from a
-fresh clone, and `python src/answer.py --method=bm25 "<question>"` answers with no model at all.
-
-## ✅ What is verified
-
-| claim | number | how it is checked |
-|---|---|---|
-| pages in the source document | 19 | `pdfinfo <pdf>` |
-| clean records after the pipeline | 298 | `wc -l data/clean.jsonl` |
-| chunks, each with its section and page | 50 | `wc -l data/clean-chunks.jsonl` |
-| cleaning anchors still present | 10 of 10 | `python src/extract.py <pdf> -o data/clean.jsonl --check` |
-| Arabic-Indic numerals normalised | 61 runs · 9 corrected · 4 flagged | `docs/dates-numerals-audit.md` |
-| 20 questions, this branch | 13 / 20 | `python eval/evaluate_answers.py` |
-| retrieval, hybrid, the pinned chunk | R@1 0.44 · MRR 0.60 | `python eval/evaluate_retrieval.py` |
-| retrieval, any chunk carrying the fact | R@1 0.69 · MRR 0.80 | `python eval/evaluate_retrieval.py` |
-| the bot's engine and Python agree on all 20 | 20 / 20 | `python eval/check_parity.py` |
-| the bot replies with the engine's words | 20 / 20 | `node bot/selfcheck.js` |
-| the bot's data matches the corpus | up to date | `python eval/export_demo.py --check` |
-
-## 🛡️ Guard examples
-
-**A question the document cannot answer**: `Who is the CEO of OpenAI?`
-
-> This is not in the knowledge base, so I will not guess. Ask the community: hello@mlopsmena.com,
-> or the academy contact page academy.mlopsmena.com/en/contact.
-
-**An answer you can check**: `How many LinkedIn followers does MLOps MENA have?`
-
-> LinkedIn followers (live page) | 7,388 | linkedin.com/company/mlops-mena, 9 Dec 2026 | newer
-> than the homepage figure
-
-with `2. Statistics — community size (الأرقام) · page 3 · chunk c005` under it. Open that chunk in
-`data/clean-chunks.jsonl` and the quoted line is there, unchanged.
-
-## 📁 What is inside
-
-| path | what it is |
-|---|---|
-| `src/` | extract, chunk, embed, retrieve, answer |
-| `eval/` | the 20 questions, the scoring, the parity gate |
-| `demo/` | the answer engine the bot imports: `answer.js`, `data.js`, `eval-set.js`, `parity.js`. Not a web page |
-| `bot/` | the Telegram bot, a Worker that imports `demo/` |
-| `docs/` | the detail behind every number here |
-
-## 🧭 Why these choices
-
-- **PyMuPDF for letters, pdfplumber for geometry, not pdftotext and not OCR.** pdftotext breaks
-  lam-alef here, and OCR reads a digital PDF worse than the PDF reads itself. [decisions](docs/decisions.md)
-- **50 chunks, one per section-or-table unit.** A quote stays inside one topic, and the whole index
-  is small enough to ship inside the Worker. [decisions](docs/decisions.md)
-- **Hybrid retrieval over dense alone.** On the four colloquial questions hybrid finds a chunk
-  carrying the fact in 3 of 4, against 2 of 4 for either method alone. [retrieval](docs/retrieval-report.md)
-- **No model, on purpose.** Retrieval, the quote and the refusal are the whole system here: no
-  key to leak, no quota to run out, no invented fact to catch, and an answer you can check against
-  the corpus line by line. [decisions](docs/decisions.md)
-- **The refusal rule is part of the answer.** A fact the document marks unpublished is reported as
-  unpublished. [decisions](docs/decisions.md)
-
-## 🧩 The two branches
-
-This branch is the same system with no language model in it at all. Hybrid retrieval (BM25 + E5)
-finds the passages, the extractive answer layer quotes a window of consecutive lines from them and
-names the section and page, and it declines in the language of the question when the evidence does
-not carry the answer. There is no `llm.py`, no provider, no key and no network call anywhere in the
-path.
-
-`main` is the same retrieval and the same answer layer with a language model on top: it rephrases
-the retrieved passages in the language of the question, quotes the words it used, and falls back to
-exactly this branch's reply when the model fails. That build scores 18 of 20; this one scores 13 of
-20. Both are measured on the same 20 questions in [docs/evaluation.md](docs/evaluation.md), and the
-table above is the comparison the rubric asks for.
-
-## ⚠️ Limits
-
-- **The answer is literal**: 9 of 16 in scope, and it misses wording that drifts from the
-  document's. That is the price of never inventing a word, and `main` spends a model call to buy
-  five of those back.
-- **One document, no permissions**: everyone sees the same corpus.
-
-[docs/limits.md](docs/limits.md) has the detail.
-
-## 🏭 Demo versus production
-
-A workshop project that says so. Production would need incremental indexing, several sources,
-per-user permissions, monitoring, evaluation in CI and a cost model that survives load, each
-spelled out in [docs/limits.md](docs/limits.md#demo-versus-production).
-
-## 📚 Documentation
-
-| file | what it covers |
-|---|---|
-| [architecture.md](docs/architecture.md) | how a question flows, the pipeline in order, the layout |
-| [run-and-deploy.md](docs/run-and-deploy.md) | run locally, deploy, environment variables |
-| [evaluation.md](docs/evaluation.md) | the 20 questions, the scores, the parity gate |
-| [bot.md](docs/bot.md) | the Telegram bot and how it is deployed |
-| [parity.md](docs/parity.md) | how the Python and the bot's engine are held together |
-| [cost.md](docs/cost.md) · [limits.md](docs/limits.md) | every free tier; what it does badly |
-| [decisions.md](docs/decisions.md) | why each tool and method was chosen |
+The model, its prompt, the guards that check its quote and its dates, the deployed bot, and the cost table for a hosted provider. Those are on `main`. This branch is the same retrieval and the same answer layer with that layer removed, and it is the path `main` falls back to when the model fails.
 
 ---
 
