@@ -42,6 +42,12 @@ one retry when the quote is not verbatim. Every reply names the branch that answ
 
 Same 20 questions, same keys, same grading rule as the extractive branch:
 
+
+**Scores on the shipped build (31 Dec 2026):** generative 19/20, cited-span-only 19/20,
+extractive 15/20, leave-one-out 14/20. The table below is the record of the run that
+chose the branch, on the 50-chunk corpus, and is kept as that record; `docs/evaluation.md`
+and `eval/results/llm-comparison.md` carry the numbers of the build being submitted.
+
 | branch | in scope | out of scope | total |
 |---|---|---|---|
 | extractive (shipped) | 9/16 | 4/4 | 13/20 |

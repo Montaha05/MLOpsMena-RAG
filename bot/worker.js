@@ -231,6 +231,134 @@ export function renderBranch(done) {
   return text;
 }
 
+
+/* The page at GET /. One self-contained HTML document: no build step, no framework, no
+   external font or script, so it loads in one request. It talks to /api/chat exactly the
+   way any other client does, and it changes nothing about the bot. */
+const PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MLOps MENA Assistant</title>
+<style>
+  :root { --ink: #111; --muted: #555; --line: #ddd; --accent: #0b5f4a; --bg: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1 1 auto; min-width: 0; padding: 14px 14px; font-size: 16px;
+                     border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { flex: 0 0 auto; padding: 14px 20px; font-size: 16px; border: 0; border-radius: 8px;
+           background: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #answer { margin-top: 28px; }
+  .card { border-top: 1px solid var(--line); padding: 20px 0; }
+  .q { color: var(--muted); font-size: 15px; margin-bottom: 10px; }
+  .a { white-space: pre-wrap; unicode-bidi: plaintext; }
+  .q { unicode-bidi: plaintext; }
+  .src { margin-top: 12px; color: var(--muted); font-size: 14px; direction: ltr; text-align: left; unicode-bidi: isolate; }
+  .path { margin-top: 6px; color: var(--muted); font-size: 13px; }
+  .note { margin-top: 10px; color: var(--muted); font-size: 14px; }
+  .src.rtl { direction: ltr; text-align: left; }
+  .rtl { direction: rtl; text-align: right;
+         font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", "Geeza Pro", Arial, sans-serif; }
+  .err { color: var(--ink); }
+  footer { margin-top: 36px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media (max-width: 520px) {
+    .wrap { padding: 20px 14px 36px; }
+    h1 { font-size: 21px; }
+    form { flex-wrap: wrap; }
+    input[type=text] { flex: 1 1 100%; }
+    button { flex: 1 1 100%; padding: 15px 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MLOps MENA Assistant</h1>
+  <p class="lead">Ask about the community: its courses, roadmaps, sessions, team and numbers.</p>
+  <form id="ask">
+    <input id="q" type="text" name="q" autocomplete="off" placeholder="Ask a question, in Arabic or English" aria-label="Your question">
+    <button id="send" type="submit">Ask</button>
+  </form>
+  <div id="answer" aria-live="polite"></div>
+  <footer>Answers are quoted from the community's document with the section and page. A question the document does not answer is declined rather than guessed.</footer>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('ask');
+  var input = document.getElementById('q');
+  var send = document.getElementById('send');
+  var out = document.getElementById('answer');
+  var AR = /[\u0600-\u06FF]/;
+
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function sourceLine(sources) {
+    if (!sources || !sources.length) return '';
+    var first = sources[0];
+    var page = first.page != null ? ' · page ' + first.page : '';
+    var more = sources.length > 1 ? ' (+' + (sources.length - 1) + ' more)' : '';
+    return esc('— ' + (first.section || '') + page + more);
+  }
+
+  function pathLine(branch) {
+    return branch === 'extractive'
+      ? 'no model: this is a quote from the document'
+      : 'with the model, one call per answer';
+  }
+
+  function render(question, data) {
+    var rtl = AR.test(question) ? ' rtl' : '';
+    var html = '<div class="card">' +
+      '<div class="q' + rtl + '">' + esc(question) + '</div>' +
+      '<div class="a' + rtl + '">' + esc(data.answer || '') + '</div>' +
+      (data.sources && data.sources.length ? '<div class="src' + rtl + '">' + sourceLine(data.sources) + '</div>' : '') +
+      '<div class="path">' + esc(pathLine(data.branch)) + '</div>' +
+      (data.note ? '<div class="note' + rtl + '">' + esc(data.note) + '</div>' : '') +
+      '</div>';
+    out.innerHTML = html;
+  }
+
+  function fail() {
+    out.innerHTML = '<div class="card"><div class="a err">Something went wrong on the way to the answer. Try again in a moment.</div></div>';
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var question = input.value.trim();
+    if (!question) return;
+    send.disabled = true;
+    send.textContent = 'Asking';
+    fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: question })
+    }).then(function (response) {
+      if (!response.ok) throw new Error('bad status');
+      return response.json();
+    }).then(function (data) {
+      if (!data || typeof data.answer !== 'string') throw new Error('bad body');
+      render(question, data);
+    }).catch(fail).then(function () {
+      send.disabled = false;
+      send.textContent = 'Ask';
+    });
+  });
+})();
+</script>
+</body>
+</html>`;
+
 const START_TEXT = (
   '👋 Welcome to the MLOps MENA bot\n' +
   'A guide that answers from the community\'s knowledge base: 19 pages, Arabic and English.\n' +
@@ -372,7 +500,10 @@ export default {
       return json(await apiAnswer(question, env, body.branch));
     }
     if (request.method === 'GET' && url.pathname === '/') {
-      return new Response('MLOps MENA bot: webhook at POST /telegram, JSON at POST /api/chat, health at GET /health\n', { status: 200 });
+      return new Response(PAGE, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+      });
     }
     if (url.pathname !== '/telegram') return new Response('not found', { status: 404 });
     if (request.method !== 'POST') return new Response('method not allowed', { status: 405 });

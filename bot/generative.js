@@ -453,10 +453,12 @@ export async function answerGenerative(question, engine, chunks, env, timeoutMs)
       if (second && !second.decline && !saysNotStated(second.answer)) reply = second;
       console.log('latin_leak_retry ' + JSON.stringify({ words: leaks }));
     } catch (error) { /* the check below decides */ }
-    leaks = latinLeaks(reply && reply.answer, question);
-    if (leaks.length) {
-      return { out: engine.answer(question), branch: 'extractive',
-               reason: 'the Arabic answer kept English words: ' + leaks.join(', '), note: busyNote(question) };
+    // If the retry still leaves the word, the answer is kept as it is: a correct Arabic
+    // answer carrying one English word is a cosmetic flaw, and replacing it with a quote
+    // that does not answer the question would be a wrong answer.
+    const still = latinLeaks(reply && reply.answer, question);
+    if (still.length) {
+      console.log('latin_leak_kept ' + JSON.stringify({ words: still }));
     }
   }
 

@@ -37,7 +37,7 @@ What it does, in four lines:
 
 - **Every answer is a quote** with the section and page it came from.
 - **It refuses** when the document cannot answer, and points at the community's channels instead.
-- **The model is optional and measured both ways**: 18 of 20 with it, 13 of 20 without it, on the same 20 questions.
+- **The model is optional and measured both ways**: 19 of 20 with it, 15 of 20 without it, on the same 20 questions.
 - **It runs at zero cost**: CPU only, open-source models, free tiers.
 
 ## 📊 Results
@@ -45,7 +45,7 @@ What it does, in four lines:
 | build | score | what the model adds | what it costs | latency | hallucination risk |
 |---|---|---|---|---|---|
 | **`main`, with the language model** | **19 / 20** | fluent phrasing, synthesis across two passages, questions whose wording is not in the document | one free-tier call per reply, two when the quote needs a retry | one round-trip, about a second | real, and guarded: a non-verbatim quote, an invented date or an invented source is rejected and retried once |
-| **`no-llm` branch, extractive only** | 13 / 20 | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
+| **`no-llm` branch, extractive only** | 15 / 20 | nothing, and it does not need to | $0, no network, no key | milliseconds | none by construction: the answer is a quote from the chunk it cites |
 
 Try both paths on the live bot: send `/compare` and then a question, and it replies with the
 extractive answer first (no model, a quote and a source line) and the model answer second.
@@ -102,7 +102,7 @@ fresh clone, and `python src/answer.py --method=bm25 "<question>"` answers with 
 | cleaning anchors still present | 10 of 10 | `python src/extract.py <pdf> -o data/clean.jsonl --check` |
 | Arabic-Indic numerals normalised | 61 runs · 9 corrected · 4 flagged | `docs/dates-numerals-audit.md` |
 | 20 questions, with the model (`main`) | 19 / 20 | `python eval/evaluate_llm.py --key-file <key>` |
-| 20 questions, no model (`no-llm` branch) | 13 / 20 | `python eval/evaluate_answers.py` |
+| 20 questions, no model (`no-llm` branch) | 15 / 20 | `python eval/evaluate_answers.py` |
 | retrieval, hybrid | R@1 0.38 · R@3 0.75 · R@5 0.81 · MRR 0.569 | `python eval/evaluate_retrieval.py` |
 | the bot's engine and Python agree on all 20 | 20 / 20 | `python eval/check_parity.py` |
 | the bot replies with the engine's words | 20 / 20 | `node bot/selfcheck.js` |
@@ -155,7 +155,7 @@ question, with the same section, page and quote underneath. If the model is unav
 or produces a quote that is not verbatim, the reply falls back to the extractive answer and says so.
 
 `no-llm` is the same system with no language model in it at all: no key, no network, no model call.
-It is the same code path `main` falls back to, and it scores 13 of 20 against `main`'s 18 of 20 on
+It is the same code path `main` falls back to, and it scores 15 of 20 against `main`'s 19 of 20 on
 the same 20 questions, in [docs/evaluation.md](docs/evaluation.md).
 
 The model can be turned off on `main` by removing `ANSWER_BRANCH=generative` from the Worker (any

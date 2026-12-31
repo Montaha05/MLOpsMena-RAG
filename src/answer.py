@@ -201,7 +201,11 @@ class Extractive:
         # then answers differently from one run to the next
         anchors = sorted(in_vocab, key=lambda t: (-self.idf_of(t), t))[:2]
         unknown = sorted(t for t in q_set if t not in self.idf and len(t) >= 5)
-        wants_number = bool(re.search(r'[\d٠-٩]', question))
+        # A count question wants a number even when it carries no digit: "how many",
+        # "how much", and their Arabic forms. Without this, a question like
+        # كام عدد الـ roadmaps؟ was satisfied by any window that mentioned roadmaps.
+        wants_number = bool(re.search(
+            r'[\d٠-٩]|how many|how much|كام|كم|عدد|بكام|قد إيه|قد ايه', question, re.I))
         hint = None
         for name, (ask, has) in self.HINTS.items():
             if ask.search(question):
@@ -700,13 +704,12 @@ class Generative:
                 print(json.dumps({'latin_leak_retry': {'words': leaks}}, ensure_ascii=False))
             except llm.LLMUnavailable:
                 pass
-            leaks = latin_leaks((reply.get('answer') or ''), question)
-            if leaks:
-                out = self.extractive.answer(question, min_coverage, anchor_need, top_k)
-                out['llm'] = {'status': 'rejected',
-                              'reason': 'the Arabic answer kept English words: ' + ', '.join(leaks),
-                              'fell_back_to': 'extractive'}
-                return out
+            # If the retry still leaves the word, the answer is kept as it is. A correct
+            # Arabic answer carrying one English word is a cosmetic flaw; replacing it
+            # with a quote that does not answer the question is a wrong answer.
+            still = latin_leaks((reply.get('answer') or ''), question)
+            if still:
+                print(json.dumps({'latin_leak_kept': {'words': still}}, ensure_ascii=False))
 
         span = (reply.get('evidence') or '').strip()
         label = (reply.get('passage') or '').strip()

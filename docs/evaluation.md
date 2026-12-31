@@ -7,7 +7,7 @@ The README is the summary. This file is the detail behind it.
 `python eval/evaluate_answers.py` writes `eval/results/answer-results.json` and
 `docs/answer-results.md`; the table below is generated from that same file by
 `python eval/build_readme_table.py`, so it cannot
-drift from the score. 9 of 16 in scope, 4 of 4 out of scope, 13 of 20 overall.
+drift from the score. 11 of 16 in scope, 4 of 4 out of scope, 15 of 20 overall.
 
 <!-- BEGIN EVAL TABLE -->
 pass 15/20 · in scope 11/16 · out of scope 4/4 · leave-one-out 14/20
@@ -50,8 +50,8 @@ in-scope miss retrieval or answer, with the evidence.
 
 | branch | what it does | on the same 20 questions | cost |
 |---|---|---|---|
-| **`no-llm` branch, extractive** (measured) | quotes a window of consecutive lines; refuses when the evidence does not carry the answer | **13 / 20** — 9 of 16 in scope answered, 4 of 4 out of scope correctly declined | **$0** — no service is called at all |
-| **`main`, with the language model** (measured) | reads the same retrieved passages and writes the answer in its own words, citing the passage it used; falls back to the extractive answer on any failure | **18 / 20** — 14 of 16 in scope answered, 4 of 4 out of scope correctly declined. Cited-span-only: 18/20. Two misses remain: q12 (the provider returned HTTP 404 for that question, so the extractive path answered, and it misses it) and q16 (answered, but not with the fact asked for). Measured on Google's Gemini `gemini-flash-lite-latest`; `docs/llm-branch.md` has the row-by-row record | **$0** on a free tier; one model call per reply, two when the quote needs a retry. A paid key would be billed per token by the provider |
+| **`no-llm` branch, extractive** (measured) | quotes a window of consecutive lines; refuses when the evidence does not carry the answer | **15 / 20** — 11 of 16 in scope answered, 4 of 4 out of scope correctly declined | **$0** — no service is called at all |
+| **`main`, with the language model** (measured) | reads the same retrieved passages and writes the answer in its own words, citing the passage it used; falls back to the extractive answer on any failure | **19 / 20** — 15 of 16 in scope answered, 4 of 4 out of scope correctly declined. Cited-span-only: 19/20. One miss remains: q16 (answered, but not with the fact asked for; the key expects a literal wording the answer does not use). Measured on Google's Gemini `gemini-flash-lite-latest`; `docs/llm-branch.md` has the row-by-row record | **$0** on a free tier; one model call per reply, two when the quote needs a retry. A paid key would be billed per token by the provider |
 
 **When the extractive path is enough.** For a corpus this size and a question set this narrow, it
 is enough whenever the question is phrased the way the document phrases it: it answers 9 of 16
