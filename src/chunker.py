@@ -22,6 +22,78 @@ def load(path):
     return [json.loads(l) for l in open(path, encoding='utf-8')]
 
 
+# Boilerplate the brief says must not survive cleaning. Each entry is a pattern
+# matched against a record's text and the reason it is dropped. The glossary says
+# of itself that it is generic and not about the community, and the sources list
+# and the end-of-document marker are file furniture, not content.
+BOILERPLATE = [
+    (r'^Appendix C — Glossary', 'glossary heading: generic template text, not about the community'),
+    (r'^template\)$', 'glossary heading, second line'),
+    (r'This glossary is generic and not about MLOps MENA', 'glossary body'),
+    (r'^Sources used to compile this file', 'sources list: file furniture'),
+    (r'^— end of document —', 'end-of-document marker'),
+]
+
+
+# Sections the document itself marks as older copies. Their label says so, so a
+# reader of the chunk file sees the tag instead of having to infer it, and the
+# answer layer has a reason to prefer the current section.
+OUTDATED = [
+    (r'^Appendix A — About', 'Appendix A — About (OUTDATED copy, kept for comparison)'),
+    (r'^3b\. Team \(v1', '3b. Team — v1 homepage block (OUTDATED, kept for comparison)'),
+]
+
+# Labels the source document gave that describe its own editing, not its content.
+# The chunk keeps what it holds and says what that is.
+RELABLE = [
+    (r'^6\. Courses \(DUPLICATE paste — from the Arabic page\?\)',
+     '6. Courses — Arabic catalogue, page 10'),
+]
+
+
+# Records the document itself contradicts. The rule is narrow and stated in data,
+# not left to the model: a record that carries a figure attributed to a summary of
+# another page, where the owning row states a different figure, is superseded, and
+# its text says so, so both the quote layer and the model see it as not current.
+SUPERSEDED = {
+    'p04-b04': ('the homepage names 7 but lists 8 names in the same row; the owning '
+                'page (/roadmaps + Start Here) gives 8 in the next row'),
+}
+
+
+def mark_superseded(records):
+    """-> (records with the tag in their text, [{'id', 'why'}])."""
+    marked = []
+    out = []
+    for record in records:
+        why = SUPERSEDED.get(record['id'])
+        if not why:
+            out.append(record)
+            continue
+        record = dict(record)
+        record['text'] = (record['text'].rstrip() +
+                          ' [SUPERSEDED: ' + why + ']')
+        record['superseded'] = why
+        out.append(record)
+        marked.append({'id': record['id'], 'why': why})
+    return out, marked
+
+
+def drop_boilerplate(records):
+    """-> (kept records, dropped [{'id', 'why'}]). Nothing is dropped silently."""
+    import re
+    kept, dropped = [], []
+    for record in records:
+        text = (record.get('text') or '').strip()
+        why = next((reason for pattern, reason in BOILERPLATE
+                    if re.search(pattern, text, re.M)), None)
+        if why:
+            dropped.append({'id': record['id'], 'why': why})
+        else:
+            kept.append(record)
+    return kept, dropped
+
+
 def units(records):
     """Group records into indivisible units: heading+first block, tables."""
     out = []
@@ -134,7 +206,20 @@ def build(records, target=TARGET):
     out = []
     for n, group in enumerate(chunks, start=1):
         recs = [r for u in group for r in u['records']]
-        section = next((r['section'] for r in recs if r['section']), None)
+        # The heading a chunk starts with is what a reader sees at the top of it, and
+        # the inherited section can name a later heading (page 19 did exactly that).
+        first = recs[0]
+        section = (first['text'].strip() if first.get('role') == 'heading'
+                   else next((r['section'] for r in recs if r['section']), None))
+        if section:
+            import re as _re
+            section = next((label for pattern, label in OUTDATED if _re.search(pattern, section)),
+                           section)
+            section = next((label for pattern, label in RELABLE if _re.search(pattern, section)),
+                           section)
+            body = ' '.join(r['text'] for r in recs)
+            if section.startswith('6. Courses — Arabic catalogue') and 'MLOps Engineer path' in body:
+                section = '6. Courses — English learning paths, page 10'
         pages = sorted({r['page'] for r in recs})
         doubt = []
         for r in recs:
@@ -180,8 +265,13 @@ def build(records, target=TARGET):
 
 
 def main(path, show=5):
-    records = load(path)
+    records, dropped = drop_boilerplate(load(path))
+    records, superseded = mark_superseded(records)
     chunks = build(records)
+    if dropped:
+        print(json.dumps({'boilerplate_dropped': dropped}, ensure_ascii=False, indent=2))
+    if superseded:
+        print(json.dumps({'superseded_marked': superseded}, ensure_ascii=False, indent=2))
     sizes = [c['chars'] for c in chunks]
     stats = {
         'chunks': len(chunks),

@@ -15,7 +15,7 @@ pass 13/20 · in scope 9/16 · out of scope 4/4 · leave-one-out 12/20
 | q | scope | lang | question | expected answer | bot answer | verdict |
 |---|---|---|---|---|---|---|
 | q01 | in | en | How many LinkedIn followers does MLOps MENA have accordin… | 7,388 followers on the live page (linkedin.com/company/ml… | OLD COPY MLOps-MENA is a free community for ML & MLOps en… | FAIL |
-| q02 | in | en | How many videos has the YouTube channel published and how… | 108 videos and about 3,520 subscribers (shown as 3.52K),… | 9. YouTube channel — MLOps MENA Community / (@MLOpsMENACo… | PASS |
+| q02 | in | en | How many videos has the YouTube channel published and how… | 108 videos and about 3,520 subscribers (shown as 3.52K),… | YouTube subscribers \| 3.52K \| YouTube channel, 9-12-202… | PASS |
 | q03 | in | ar-EG | كورس الـ FDE بكام، وبياخد قد إيه؟ | بـ 5,000 جنيه مصري، ومدته 6 أسابيع بمعدل 5 ساعات في الأسب… | كورس 6:Forward Deployed Engineer (FDE) أسابيع، 5 ساعات في… | PASS |
 | q04 | in | ar-EG | أعمل إيه عشان آخد شهادة كورس الـ MLOps Practitioner؟ | تتفرج على كل الفيديوهات المطلوبة للآخر (أو تعلمها كمكتملة… | كورس ال :MLOps Practitioner مجاني، بالسرعة اللي تناسبك (s… | FAIL |
 | q05 | in | en | If I cancel a paid course three days after the first sess… | Yes. A full refund applies if you cancel within 7 days of… | Paid courses. Full refund any time before the course star… | PASS |
@@ -24,7 +24,7 @@ pass 13/20 · in scope 9/16 · out of scope 4/4 · leave-one-out 12/20
 | q08 | in | en | Who leads AI research and who leads AI content? | Khadija Ahaidous leads AI Research (research direction, p… | Basem Abusaif \| Community Director (Platform and Content… | FAIL |
 | q09 | in | en | How long does the Basic MLOps Engineer roadmap take and h… | 6–9 months at 10–15 hours a week, 5 phases, 51 resources. | A: Not for the community or the roadmaps. The Basic MLOps… | FAIL |
 | q10 | in | en | The homepage says the community publishes seven roadmaps.… | Eight roadmaps, 322 free resources in total. The homepage… | This is not in the knowledge base, so I will not guess. A… | FAIL |
-| q11 | in | en | How much time does the DevOps to MLOps Transition roadmap… | The page draws it as "5–3 شهور، 15–10 ساعة أسبوعيا" (5–3… | ML لو أنت .Airflow و MLflow و guides: DVC (5–3 شهور) — أو… | PASS |
+| q11 | in | en | How much time does the DevOps to MLOps Transition roadmap… | The page draws it as "5–3 شهور، 15–10 ساعة أسبوعيا" (5–3… | Roadmap \| Level \| Time \| Phases \| Resources / DevOps… | PASS |
 | q12 | in | ar-EG | أنا شغال DevOps، أبدأ بأنهي roadmap؟ | ابدأ بـ DevOps to MLOps Transition. | Which roadmap should I start with? / ؟roadmap أبدأ بأنهي… | FAIL |
 | q13 | in | ar | متى كانت جلسة Docker Deep Dive، وكم كانت مدتها، ومن قدّمه… | ٢٢ أغسطس ٢٠٢٦، ومدتها 3 ساعات و5 دقائق، وقدّمها Mahmoud S… | Docker Deep Dive \| 22 أغسطس 2026 \| 3 h 5 min \| Mahmoud… | PASS |
 | q14 | in | en | What was the second Paper Club episode, who presented it… | "Attention Is All You Need, Part 1", presented by Eng. Ah… | - #2 Attention Is All You Need pt 1 - Eng. Ahmed Abdelaal… | PASS |

@@ -56,7 +56,7 @@ December 2026, so the bot is the only public surface and the only link to share.
 
 After a deploy, `GET /health` on the Worker URL is the first thing to open: it reports the chunk
 count, the branch that is live and which provider is configured. `POST /api/chat` answers the same
-question the bot would. `DEPLOYMENT_AR.md` is the same steps in Arabic.
+question the bot would. `DEPLOYMENT.md` is the full step-by-step for the deploy.
 
 The Python side is a command-line tool, not a service: there is nothing to deploy and no
 endpoint to expose.

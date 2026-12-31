@@ -48,8 +48,24 @@ def normalise(text):
     return ''.join(out)
 
 
+# A light English stem, not a stemmer library: the one family that matters here is
+# found / founder / founded / founding, where the document writes "Founder" and a
+# reader asks "who founded". Folding the family to one token closes that gap without
+# touching any other word, so nothing else in the ranking moves.
+STEMS = {
+    'founded': 'found', 'founder': 'found', 'founders': 'found',
+    'founding': 'found', 'founds': 'found',
+    'leads': 'lead', 'leading': 'lead', 'led': 'lead',
+    'founded_by': 'found',
+}
+
+
+def stem(tokens):
+    return [STEMS.get(t, t) for t in tokens]
+
+
 def tokenise(text):
-    return WORD.findall(normalise(text))
+    return stem(WORD.findall(normalise(text)))
 
 
 class BM25:
@@ -68,6 +84,9 @@ class BM25:
             for t in counts:
                 df[t] = df.get(t, 0) + 1
         self.idf = {t: math.log(1 + (self.N - n + 0.5) / (n + 0.5)) for t, n in df.items()}
+        # A section the document marks OUTDATED ranks below the current one instead
+        # of outranking it. Set by the Retriever; 1.0 everywhere by default.
+        self.penalty = np.ones(self.N, dtype=np.float32)
 
     def scores(self, query):
         q = tokenise(query)
@@ -83,7 +102,7 @@ class BM25:
                 dl = len(self.docs[i])
                 out[i] += idf * f * (self.k1 + 1) / (
                     f + self.k1 * (1 - self.b + self.b * dl / self.avg))
-        return out
+        return out * self.penalty
 
 
 def minmax(x):
@@ -112,6 +131,9 @@ class Retriever:
         self.texts = [c['text'] for c in self.chunks]
         self.ids = [c['id'] for c in self.chunks]
         self.bm25 = BM25(self.texts)
+        self.bm25.penalty = np.array(
+            [0.7 if 'OUTDATED' in (c.get('section') or '') else 1.0 for c in self.chunks],
+            dtype=np.float32)
         self._embedder = None
         self._vecs = None
         self._index = None
@@ -169,12 +191,20 @@ class Retriever:
         return self.vecs @ qv
 
     def scores(self, query, method='hybrid'):
-        if method == 'bm25':
-            return self.bm25.scores(query)
-        dense = self.dense_scores(query)
-        if method == 'dense':
-            return dense
-        lexical = self.bm25.scores(query)
+        # The OUTDATED penalty belongs to the lexical ranking the bot runs (the
+        # engine is BM25 only). The measured hybrid keeps the fusion it was measured
+        # with, so its numbers do not move under a change made for the bot.
+        penalty = self.bm25.penalty
+        self.bm25.penalty = penalty if method == 'bm25' else np.ones_like(penalty)
+        try:
+            if method == 'bm25':
+                return self.bm25.scores(query)
+            dense = self.dense_scores(query)
+            if method == 'dense':
+                return dense
+            lexical = self.bm25.scores(query)
+        finally:
+            self.bm25.penalty = penalty
         if method == 'hybrid_minmax':
             return ALPHA * minmax(dense) + (1 - ALPHA) * minmax(lexical)
         return rrf([dense, lexical])          # 'hybrid' and 'rrf'

@@ -5,7 +5,7 @@ There is no web page any more. The two generated files below are what the Telegr
 imports: `bot/worker.js` reads `demo/data.js`, and `bot/selfcheck.js` reads `demo/eval-set.js` to
 grade the bot's replies with the same rule as the Python.
 
-  demo/data.js      the 50 chunks - text, section, page, roles, and which lines
+  demo/data.js      the 49 chunks - text, section, page, roles, and which lines
                     the extraction marked as direction-damaged - from
                     data/clean-chunks.jsonl joined with data/clean.jsonl;
   demo/eval-set.js  the 20 questions and their answer keys, so `demo/parity.js`

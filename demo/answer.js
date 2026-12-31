@@ -45,8 +45,18 @@
 
   var WORD = /[0-9a-z\u0600-\u06FF]+/g;
 
+  // The same light stem the Python uses: found / founder / founded / founding fold to
+  // one token, because the document writes "Founder" and a reader asks "who founded".
+  var STEMS = {
+    founded: 'found', founder: 'found', founders: 'found',
+    founding: 'found', founds: 'found',
+    leads: 'lead', leading: 'lead', led: 'lead'
+  };
+
   function tokenise(text) {
-    return normalise(text).match(WORD) || [];
+    return (normalise(text).match(WORD) || []).map(function (t) {
+      return STEMS[t] || t;
+    });
   }
 
   var STOP = {};
@@ -95,6 +105,7 @@
   BM25.prototype.scores = function (query) {
     var q = tokenise(query);
     var out = new Float64Array(this.N);
+    var penalty = this.outdated;
     for (var k = 0; k < q.length; k++) {
       var idf = this.idf[q[k]];
       if (idf === undefined) continue;
@@ -105,6 +116,9 @@
         out[i] += idf * f * (this.k1 + 1) /
           (f + this.k1 * (1 - this.b + this.b * dl / this.avg));
       }
+    }
+    if (penalty) {
+      for (var i2 = 0; i2 < out.length; i2++) out[i2] *= penalty[i2];
     }
     return out;
   };
@@ -199,6 +213,14 @@
       texts.push(this.chunks[i].text);
     }
     this.bm25 = new BM25(texts);
+    // A section the document itself marks OUTDATED (an older copy of the same
+    // page) still answers questions about the past, so it stays in the index and
+    // ranks below the current section instead of outranking it. The multiplier is
+    // the one the Python uses: docs/decisions.md #25.
+    this.outdated = this.chunks.map(function (c) {
+      return /OUTDATED/.test(c.section || '') ? 0.7 : 1;
+    });
+    this.bm25.outdated = this.outdated;
     this.idf = this.bm25.idf;
     this.dfCut = Math.max(2, Math.floor(0.2 * this.chunks.length));
   }
@@ -217,6 +239,34 @@
       return a - b;
     });
     return order.map(function (i) { return this.chunks[i].id; }, this);
+  };
+
+  /* An OUTDATED section is an older copy of a page that is still in the document,
+     so it must never be the only evidence in the set. When the ranking brings one
+     in, the two best-ranked current chunks come in with it: the answer layer then
+     cites the current page, and the outdated copy can still be described in the
+     prose. The pull is limited to the OUTDATED case and it is logged through
+     lastSupersede, so it is visible how often it fires. */
+  Extractive.prototype.isOutdated = function (id) {
+    var c = this.byId[id];
+    return !!c && /OUTDATED/.test(c.section || '');
+  };
+
+  Extractive.prototype.withCurrent = function (ids) {
+    this.lastSupersede = null;
+    var outdated = ids.filter(this.isOutdated, this);
+    if (!outdated.length) return ids;
+    var added = [];
+    for (var i = 0; i < ids.length && added.length < 2; i++) {
+      if (!this.isOutdated(ids[i]) && added.indexOf(ids[i]) === -1) added.push(ids[i]);
+    }
+    if (!added.length) return ids;
+    var at = ids.indexOf(outdated[0]) + 1;
+    var out = ids.slice(0, at).concat(added, ids.slice(at).filter(function (id) {
+      return added.indexOf(id) === -1;
+    }));
+    this.lastSupersede = { outdated: outdated[0], added: added };
+    return out;
   };
 
   Extractive.prototype.distinctive = function (text) {
@@ -282,6 +332,9 @@
         var anchorHits = 0;
         anchors.forEach(function (a) { if (wt[a]) anchorHits++; });
         var score = cov + 0.15 * anchorHits + 0.4 / rank - 0.02 * (win.text.split('\n').length - 1);
+        // A window inside a section the document marks OUTDATED loses to a current
+        // section that covers the same question; it still wins when nothing else does.
+        if (/OUTDATED/.test(chunk.section || '')) score *= 0.7;
         if (hint && !hint.has.test(win.text)) continue;
         candidates.push({
           score: score, coverage: cov, quote: win.text, chunk: chunk, rank: rank,

@@ -1,5 +1,5 @@
 ```
-chunks: 50 · questions: 16 · model: multilingual-e5-small (int8 ONNX)
+chunks: 49 · questions: 16 · model: multilingual-e5-small (int8 ONNX)
 
 Strict: the chunk each question names
 method      R@1    R@3    R@5    MRR  median ms

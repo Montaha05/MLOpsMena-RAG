@@ -11,7 +11,7 @@ Everything that ships is free and runs on the machine it is installed on.
 | the Telegram bot | Cloudflare Workers, free plan | the request and CPU limits are Cloudflare's and this project does not quote them: [Cloudflare's limits page](https://developers.cloudflare.com/workers/platform/limits/) owns them. One request per message, and no other call | **$0** on the free plan |
 
 
-The bot's cost being zero is not a marketing line, it is a property of the design: 50 chunks and a
+The bot's cost being zero is not a marketing line, it is a property of the design: 49 chunks and a
 BM25 index fit inside one Worker, so there is no vector database, no inference service and no
 server to pay for. Nothing in this branch can cost money, which is exactly
 why the shipped answer layer does not use one.

@@ -4,7 +4,7 @@
 
 1. **Tables are now their own chunks.** Every table is split into row groups of
    six with the header repeated in each piece, instead of sitting inside a
-   1400-character block. Chunk count went from 31 to 50 (median 473 chars,
+   1400-character block. Chunk count went from 31 to 50 (median 474 chars,
    min 56, max 1475). This was the hypothesis behind both genuine retriever
    misses: a roadmap row buried in a big chunk is hard to rank first.
 2. **Hybrid now fuses by reciprocal rank, not by min-max score**, because the
@@ -13,7 +13,7 @@
 3. The evaluation set was re-pointed at the new chunk ids by evidence span
    (`remap_eval.py`), and `build_eval.py` still validates every span.
 
-## Results (16 in-scope questions, 50 chunks)
+## Results (16 in-scope questions, 49 chunks)
 
 Strict: the chunk the question names.
 
@@ -100,7 +100,7 @@ still outranks the roadmap row on lexical overlap.
 
 ## Latency and size
 
-50 chunks, CPU, warm, single query: BM25 2.8 ms, dense 2.5 ms, hybrid 3.0 ms
+49 chunks, CPU, warm, single query: BM25 2.8 ms, dense 2.5 ms, hybrid 3.0 ms
 median; the harness reports 3.5-3.6 ms because it ranks the full list. Model
 multilingual-e5-small int8 ONNX: 113 MB (130 MB with tokenizer), loaded once in
 about 0.6 s. Fully offline after the one-time download.

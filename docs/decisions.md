@@ -99,7 +99,7 @@ retrieval. Splitting lifted recall@1 for the embedding model from 0.31 to 0.56,
 and the heading fix alone moved one question from rank 2 to rank 1.
 **Rejected:** one chunk per page (too coarse), one chunk per line (too small,
 no context).
-**Limit:** 50 chunks now, median 473 characters; a fact that spans two chunks
+**Limit:** 49 chunks now, median 474 characters; a fact that spans two chunks
 still cannot be quoted in one piece.
 
 ## 9. Retrieval is hybrid, fused by rank, not BM25 alone
@@ -122,7 +122,7 @@ page, the Arabic copy and the notes.
 **Chose:** e5-small, int8 ONNX export, 113 MB on disk.
 **Why:** it covers Arabic and English, matches across languages, runs on CPU in
 about 2.5 ms per query, and is free.
-**Rejected:** bge-m3 (about 2.2 GB, far too slow on CPU for 50 chunks), and a
+**Rejected:** bge-m3 (about 2.2 GB, far too slow on CPU for 49 chunks), and a
 paid API (the brief says free and offline).
 **Limit:** small models miss nuance; the two remaining retrieval failures are
 both "how long does this take" questions where the FAQ chunk outranks the
@@ -300,7 +300,7 @@ moved: it is the refund question, and it now passes. Everything else in
 ## 22. One answer layer in JavaScript, so the bot cannot drift from the Python
 
 **Chose:** port the whole answer layer to JavaScript in `demo/` - BM25, the window scorer, the
-gate, the refusals, the damaged-line preference - over the 50 chunks as a data file. The Telegram
+gate, the refusals, the damaged-line preference - over the 49 chunks as a data file. The Telegram
 Worker imports it rather than carrying its own copy.
 **Why:** the bot has to answer with the measured system's words, and a second implementation that
 is allowed to drift is worse than no second implementation. A port that must match, and a gate
@@ -333,10 +333,6 @@ the first one had never been stable. The number the project reports is now 9 of
 
 ## 24. A generative branch that is allowed to fail, and only in one direction
 
-> This branch (`no-llm`) does not contain that code: it is on `main`. The decision is kept
-> here because it explains the comparison table, and because the extractive path it falls
-> back to is the whole of this branch.
-
 **Chose:** an optional `--llm` path on the same retrieval. The model reads the five retrieved
 passages, answers only from them in the language of the question, quotes the words it used,
 and names the passage; the section and page come from that passage, never from the model. If
@@ -365,3 +361,26 @@ The screen fires only when a reply's whole substance is a statement of absence. 
 question answered as "Aya Nasser Salama is the founder; no co-founder is stated" keeps its fact
 and is not declined - the site genuinely lists no co-founder, so that sentence is the answer.
 `python eval/check_refusal_rule.py` holds both sides of that line.
+
+## The cleaning change of 31 Dec 2026: five records dropped, one tagged
+
+The chunker now drops boilerplate by rule and tags one record as superseded. Both are
+data decisions, printed in the run log, and neither rewrites a word of the document.
+
+**Dropped (5 records, all in Appendix C):** `p19-b10`, `p19-b11`, `p19-b12`, `p19-b13`,
+`p19-b14`. They are the glossary template left in the PDF by its author: a heading that
+says the appendix is "irrelevant to the community" and placeholder rows. They were never
+retrievable evidence for anything, and leaving them in the index gave the retriever five
+plausible-looking chunks that answer nothing. The rule that drops them is in `BOILERPLATE`
+in `src/chunker.py`, so the next extraction drops them again instead of relying on this
+note.
+
+**Tagged as superseded (1 record):** `p04-b04`, the homepage row that states seven
+roadmaps while listing eight names in the same row. The chunker appends
+`[SUPERSEDED: ...]` naming the rows that own the fact (`p04-b05` and `p11-b02`), and the
+answer layer is told that a superseded figure may be described in the prose but never
+cited as the current one. `p04-b05` and `p11-b02` are not tagged, because they are the
+current statement of the fact.
+
+Corpus after the change: 298 records in `data/clean.jsonl`, five dropped by rule at chunk
+time, 49 chunks over 293 records in `data/clean-chunks.jsonl`.

@@ -1,6 +1,6 @@
-# MLOps MENA — the no-LLM build (BM25 + quoted answers)
+# MLOps MENA: the no-LLM build (BM25 + quoted answers)
 
-**This is the `no-llm` branch of the MLOps MENA assistant.** It retrieves with BM25 over 50 chunks and answers by quoting the document, with the section and page: no language model, no API key, no network call anywhere in the path.
+**This is the `no-llm` branch of the MLOps MENA assistant.** It retrieves with BM25 over 49 chunks and answers by quoting the document, with the section and page: no language model, no API key, no network call anywhere in the path.
 It scores **13 of 20** on the project's 20 questions. `main`, which puts a language model on the same retrieval and the same answer layer, scores **18 of 20**.
 
 ## Run it and test it
