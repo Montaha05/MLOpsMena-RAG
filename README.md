@@ -1,8 +1,8 @@
 <div align="center">
 
-<h1>MLOps MENA: a RAG assistant that quotes its source</h1>
+<h1>MLOps MENA RAG Assistant</h1>
 
-<p>Ask about the community in Arabic or English. Every answer is a verbatim quote with the section and page it came from.</p>
+<p>A bilingual Arabic and English Retrieval-Augmented Generation assistant that answers questions about the MLOps MENA community from its own 19-page document, and names the section and page every answer came from.</p>
 
 <p>
 <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11-3776ab?logo=python&logoColor=white" alt="Python 3.11"></a>
@@ -25,8 +25,16 @@
 
 ## 🌍 What it is
 
-A question about MLOps MENA gets a passage quoted from a 19-page bilingual knowledge base, with the
-section and page. If the document cannot answer, the assistant says so and points at the community.
+The project ships two retrievers over the same 49 chunks. **BM25** lexical search is what the live
+Telegram bot and the web chat run, because it fits inside a Cloudflare Worker with no model file. The
+Python engine also carries **hybrid** search, BM25 fused with multilingual E5 dense embeddings, for
+anyone running it where the 113 MB model fits. Both answer in the language of the question, Egyptian
+colloquial included, and both decline and point at the community's channels rather than guess when the
+document does not carry the answer.
+
+Alongside them the repository holds the extraction and cleaning pipeline, chunking and indexing with a
+section and page on every chunk, the retrieval and answer evaluation on 20 questions, the `no-llm`
+branch with its comparison, and the Telegram bot and JSON API.
 
 <div align="center">
 <img src="docs/images/bot.png" width="300" alt="The bot on Telegram: profile photo, name, username, short description and a START button">
@@ -65,6 +73,9 @@ number is produced by a command in [What is verified](#-what-is-verified).
 
 **Telegram bot**: [@mlopsmena_mo_bot](https://t.me/mlopsmena_mo_bot). Open it, ask in Arabic or
 English, nothing to install and nothing to run.
+
+**Web chat**: https://mlops-mena-bot.mlops-mena.workers.dev/ . The same engine in a browser page, with
+the same answers and the same source line under each one.
 
 **JSON API**, on the same Worker and the same engine: `POST /api/chat` with `{"question": "..."}`
 returns `{status, answer, sources: [{section, page, chunk_id}], branch}`, and `GET /health` returns
